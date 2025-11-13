@@ -93,19 +93,20 @@ export default function AdminProductsPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <SiteHeader />
-      <div className="max-w-7xl mx-auto px-6 py-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
         <div className="mb-6">
           <button
             onClick={() => navigate(-1)}
             className="inline-flex items-center gap-2 mb-4 px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-all shadow-sm hover:shadow"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Dashboard
+            <span className="hidden xs:inline">Back to Dashboard</span>
+            <span className="xs:hidden">Back</span>
           </button>
-          <h1 className="text-3xl font-black text-slate-900">
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
             {currentUser?.role === 'farmer' ? 'My Products' : 'All Products'}
           </h1>
-          <p className="text-slate-600">
+          <p className="text-sm sm:text-base text-slate-600">
             {currentUser?.role === 'farmer' 
               ? `Showing ${products.length} product${products.length !== 1 ? 's' : ''} registered by you` 
               : 'Complete product listing with sorting. Click a row to view details.'}
@@ -128,7 +129,50 @@ export default function AdminProductsPage() {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto bg-white border border-slate-200 rounded-2xl shadow-sm">
+          <>
+          {/* Mobile Card View */}
+          <div className="lg:hidden space-y-4">
+            {paginatedProducts.map((prod) => (
+              <div
+                key={prod.id}
+                onClick={() => navigate(`/admin/products/${prod.id}`)}
+                className="bg-white border-2 border-slate-200 hover:border-blue-500 rounded-xl p-4 cursor-pointer transition-all shadow-sm hover:shadow-md"
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-black text-slate-900 text-lg mb-1 truncate">{prod.product_name}</h3>
+                    <p className="text-xs text-slate-600 font-mono truncate">{prod.batch_id}</p>
+                  </div>
+                  {prod.blockchain_hash ? (
+                    <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 ml-2" />
+                  ) : (
+                    <Activity className="w-5 h-5 text-amber-500 flex-shrink-0 ml-2" />
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <div className="text-xs text-slate-500 font-semibold">Type</div>
+                    <div className="font-bold text-slate-900">{prod.product_type}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500 font-semibold">Farmer</div>
+                    <div className="font-bold text-slate-900 truncate">{prod.farmer_name}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500 font-semibold">Grade</div>
+                    <div className="font-bold text-slate-900">{prod.quality_grade}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500 font-semibold">Date</div>
+                    <div className="font-bold text-slate-900">{new Date(prod.harvest_date).toLocaleDateString()}</div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table View */}
+          <div className="hidden lg:block overflow-x-auto bg-white border border-slate-200 rounded-2xl shadow-sm">
             <table className="w-full">
               <thead className="bg-slate-50">
                 <tr>
@@ -199,32 +243,61 @@ export default function AdminProductsPage() {
                 })}
               </tbody>
             </table>
-            {/* Pagination */}
-            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 bg-white">
-              <div className="text-sm text-slate-700">
-                Page {currentPage} of {totalPages} • Showing {paginatedProducts.length} of {sorted.length} products
+            {/* Desktop Pagination */}
+            <div className="flex flex-col sm:flex-row items-center justify-between px-4 sm:px-6 py-4 border-t border-slate-200 bg-white gap-3">
+              <div className="text-xs sm:text-sm text-slate-700 text-center sm:text-left">
+                Page {currentPage} of {totalPages} • {paginatedProducts.length} of {sorted.length}
               </div>
               <div className="flex items-center gap-2">
                 <button 
                   disabled={currentPage <= 1} 
                   onClick={() => setPage(p => Math.max(1, p - 1))} 
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-900 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  className="px-3 sm:px-4 py-2 rounded-lg border border-slate-300 text-slate-900 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition text-sm"
                 >
                   Prev
                 </button>
-                <span className="px-3 text-sm text-slate-600">
+                <span className="px-2 sm:px-3 text-xs sm:text-sm text-slate-600 font-bold">
                   {currentPage} / {totalPages}
                 </span>
                 <button 
                   disabled={currentPage >= totalPages} 
                   onClick={() => setPage(p => Math.min(totalPages, p + 1))} 
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-900 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  className="px-3 sm:px-4 py-2 rounded-lg border border-slate-300 text-slate-900 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition text-sm"
                 >
                   Next
                 </button>
               </div>
             </div>
           </div>
+
+          {/* Mobile Pagination */}
+          {totalPages > 1 && (
+            <div className="lg:hidden flex flex-col sm:flex-row items-center justify-between bg-white border border-slate-200 rounded-xl px-4 py-4 gap-3 mt-4">
+              <div className="text-xs sm:text-sm text-slate-700 text-center sm:text-left">
+                Page {currentPage} of {totalPages}
+              </div>
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-center">
+                <button 
+                  disabled={currentPage <= 1} 
+                  onClick={() => setPage(p => Math.max(1, p - 1))} 
+                  className="flex-1 sm:flex-none px-4 py-2 rounded-lg border border-slate-300 text-slate-900 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition text-sm"
+                >
+                  Prev
+                </button>
+                <span className="px-3 text-sm text-slate-600 font-bold whitespace-nowrap">
+                  {currentPage} / {totalPages}
+                </span>
+                <button 
+                  disabled={currentPage >= totalPages} 
+                  onClick={() => setPage(p => Math.min(totalPages, p + 1))} 
+                  className="flex-1 sm:flex-none px-4 py-2 rounded-lg border border-slate-300 text-slate-900 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition text-sm"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+          </>
         )}
       </div>
     </div>

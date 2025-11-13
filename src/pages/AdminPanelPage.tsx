@@ -207,7 +207,7 @@ export default function AdminPanelPage() {
   <div className="min-h-screen bg-gray-50">
       <SiteHeader />
 
-      <div className="max-w-7xl mx-auto px-6 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
   <div className="mb-8 bg-white rounded-xl p-8 border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -227,14 +227,14 @@ export default function AdminPanelPage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8 w-full">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8 w-full">
               <StatCard icon={Package} title="Total Products" value={stats.totalProducts} color="bg-blue-600" subtitle="Registered" />
               <StatCard icon={Users} title="Active Farmers" value={stats.totalFarmers} color="bg-emerald-600" subtitle="Contributors" />
              <StatCard icon={Shield} title="Verifications" value={stats.verifications} color="bg-indigo-600" subtitle="Checks" />
               <StatCard icon={Leaf} title="Organic Products" value={stats.organicProducts} color="bg-green-600" subtitle="Certified" />
             </div>
             {systemStats && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6 mb-6 sm:mb-8">
                 <div className="border border-emerald-200 rounded-2xl p-6 bg-white">
                   <div className="text-sm font-black text-slate-900">Blockchain Network</div>
                   <div className="text-2xl font-black mt-2 text-slate-900">{systemStats.blockchain_network}</div>
@@ -272,9 +272,9 @@ export default function AdminPanelPage() {
               </div>
             )}
             <div className="mb-6 border border-gray-200 rounded-xl p-5 bg-white shadow-sm">
-              <div className="grid gap-4 md:grid-cols-3">
-                <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search by batch, name, farmer, location..." className="input px-4 py-3 text-gray-900 font-semibold border-emerald-200" />
-                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)} className="input px-4 py-3 text-gray-900 font-semibold border-emerald-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
+                <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search products..." className="input px-4 py-2.5 sm:py-3 text-sm sm:text-base text-gray-900 font-semibold border-emerald-200" />
+                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)} className="input px-4 py-2.5 sm:py-3 text-sm sm:text-base text-gray-900 font-semibold border-emerald-200">
                   <option value="all">All statuses</option><option value="verified">Verified</option><option value="pending">Pending</option>
                 </select>
                 <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="input px-4 py-3 text-gray-900 font-semibold border-emerald-200">
@@ -284,7 +284,7 @@ export default function AdminPanelPage() {
               </div>
             </div>
             <div className="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
-              <div className="px-8 py-5 border-b border-gray-200 bg-gray-50">
+              <div className="px-4 sm:px-6 md:px-8 py-4 sm:py-5 border-b border-gray-200 bg-gray-50">
                 <div className="flex items-center justify-between">
                   <h2 className="text-2xl font-black text-gray-900">Products</h2>
                   <div className="flex space-x-2">
@@ -294,7 +294,36 @@ export default function AdminPanelPage() {
                   </div>
                 </div>
               </div>
-              <div className="overflow-x-auto">
+              
+              {/* Mobile Card View */}
+              <div className="lg:hidden space-y-3 p-4">
+                {paginatedProducts.map(p => {
+                  const status: 'verified' | 'pending' = p.blockchain_hash ? 'verified' : 'pending';
+                  return (
+                    <div key={p.batch_id} className="bg-white border-2 border-emerald-200 hover:border-emerald-600 rounded-xl p-4 transition-all">
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-black text-gray-900 mb-1 truncate">{p.product_name}</h4>
+                          <p className="text-xs font-mono text-gray-600 truncate">{p.batch_id}</p>
+                        </div>
+                        <span className={`ml-2 inline-flex items-center px-2 py-1 text-xs font-bold rounded-full ${status === 'verified' ? 'bg-emerald-100 text-emerald-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                          {status === 'verified' ? <CheckCircle className="w-3 h-3" /> : <Activity className="w-3 h-3" />}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs mb-3">
+                        <div><span className="text-gray-500 font-semibold">Type:</span> <span className="font-black text-gray-900">{p.product_type}</span></div>
+                        <div><span className="text-gray-500 font-semibold">Weight:</span> <span className="font-black text-gray-900">{p.weight} kg</span></div>
+                        <div><span className="text-gray-500 font-semibold">Grade:</span> <span className="font-black text-gray-900">{p.quality_grade}</span></div>
+                        <div><span className="text-gray-500 font-semibold">Price:</span> <span className="font-black text-gray-900">₹{p.price}</span></div>
+                      </div>
+                      <button onClick={() => viewProductDetails(p.batch_id)} className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-sm transition-colors">View Details</button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden lg:block overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-emerald-50">
                     <tr>

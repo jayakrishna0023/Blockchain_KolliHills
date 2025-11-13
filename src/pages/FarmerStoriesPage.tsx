@@ -141,21 +141,21 @@ const FarmerStoriesPage: React.FC = () => {
             <div className="inline-block px-4 py-1.5 bg-black text-white text-xs font-bold tracking-widest mb-4">
               FARMER STORIES
             </div>
-            <h1 className="text-4xl md:text-5xl font-black text-black mb-4 leading-tight">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-gray-900 mb-3 leading-tight">
               Harvest Stories from Kolli Hills
             </h1>
-            <p className="text-lg text-gray-700 leading-relaxed max-w-2xl mb-8">
+            <p className="text-sm sm:text-base md:text-lg text-gray-700 leading-relaxed max-w-2xl mb-6 sm:mb-8">
               Authentic stories from tribal farmers. Traditional methods, organic practices, sustainable agriculture.
             </p>
 
             {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="bg-gray-50 rounded-lg p-4 border border-gray-300">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+              <div className="bg-gray-50 rounded-lg p-3 sm:p-4 border border-gray-300">
                 <div className="flex items-center gap-2 mb-2">
-                  <Users className="w-5 h-5" />
-                  <div className="text-2xl font-black">{Object.keys(farmerProfiles).length}</div>
+                  <Users className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <div className="text-xl sm:text-2xl font-black">{Object.keys(farmerProfiles).length}</div>
                 </div>
-                <div className="text-sm font-semibold text-gray-600">Farmers</div>
+                <div className="text-xs sm:text-sm font-semibold text-gray-600">Farmers</div>
               </div>
               <div className="bg-gray-50 rounded-lg p-4 border border-gray-300">
                 <div className="flex items-center gap-2 mb-2">
@@ -185,8 +185,8 @@ const FarmerStoriesPage: React.FC = () => {
         </div>
 
         {/* Filters */}
-        <div className="mb-8 bg-white rounded-xl p-5 border border-gray-300">
-          <div className="grid md:grid-cols-3 gap-4">
+        <div className="mb-6 sm:mb-8 bg-white rounded-xl p-4 sm:p-5 border border-gray-300">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
@@ -228,7 +228,7 @@ const FarmerStoriesPage: React.FC = () => {
             <p className="text-gray-600">Check back soon for more harvest stories!</p>
           </div>
         ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {filteredStories.map((story) => {
               const farmer = getFarmerProfile(story.farmer_id);
               return (
@@ -322,19 +322,19 @@ const FarmerStoriesPage: React.FC = () => {
       {showDetailModal && selectedStory && (
         <div
           onClick={() => setShowDetailModal(false)}
-          className="fixed inset-0 bg-black/80 z-[10000] flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 bg-black/80 z-[10000] flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl w-full max-w-3xl my-8 max-h-[85vh] flex flex-col shadow-2xl"
+            className="bg-white rounded-xl w-full max-w-3xl my-4 sm:my-8 max-h-[90vh] sm:max-h-[85vh] flex flex-col shadow-2xl"
           >
             {/* Header */}
-            <div className="flex-shrink-0 border-b-2 border-gray-200 p-6 relative">
+            <div className="flex-shrink-0 border-b-2 border-gray-200 p-4 sm:p-6 relative">
               <button
                 onClick={() => setShowDetailModal(false)}
-                className="absolute top-4 right-4 w-10 h-10 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center transition-colors"
+                className="absolute top-3 right-3 sm:top-4 sm:right-4 w-8 h-8 sm:w-10 sm:h-10 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center transition-colors z-10"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
               
               {(() => {

@@ -503,17 +503,17 @@ export default function ProductVerifyPage() {
 
       <div className="max-w-7xl mx-auto px-6 py-12">
         {/* Hero Section */}
-        <div className="text-center mb-12">
+        <div className="text-center mb-8 md:mb-12">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">Blockchain Verification</div>
-          <h1 className="mt-3 text-4xl md:text-5xl font-black text-emerald-900 mb-2">Verify product authenticity</h1>
-          <p className="text-lg text-emerald-900/80 max-w-3xl mx-auto">Enter a batch ID to verify the on-chain record instantly.</p>
+          <h1 className="mt-3 text-3xl md:text-4xl lg:text-5xl font-black text-emerald-900 mb-2 px-2">Verify product authenticity</h1>
+          <p className="text-base md:text-lg text-emerald-900/80 max-w-3xl mx-auto px-4">Enter a batch ID to verify the on-chain record instantly.</p>
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-12">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-12">
           {/* Verification Input Section */}
           <div className="space-y-8">
             {/* Verification Form */}
-            <div className="bg-white rounded-2xl border border-emerald-200 p-8">
+            <div className="bg-white rounded-2xl border border-emerald-200 p-4 sm:p-6 md:p-8">
               <h2 className="text-2xl font-black text-emerald-900 mb-6 flex items-center">
                 <QrCode className="w-6 h-6 text-emerald-900 mr-3" />
                 Product Verification
@@ -540,11 +540,11 @@ export default function ProductVerifyPage() {
                   </div>
                 </div>
 
-                <div className="flex space-x-3">
+                <div className="flex flex-col sm:flex-row gap-3">
                   <button
                     type="submit"
                     disabled={loading || !batchId.trim()}
-                    className="flex-1 btn btn-md group bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="flex-1 btn btn-md group bg-emerald-600 hover:bg-emerald-700 text-white w-full sm:w-auto"
                   >
                     {loading ? (
                       <>
@@ -563,7 +563,7 @@ export default function ProductVerifyPage() {
                   <button
                     type="button"
                     onClick={fillSampleId}
-                    className="btn btn-md border border-emerald-300 hover:bg-emerald-50 text-emerald-900"
+                    className="btn btn-md border border-emerald-300 hover:bg-emerald-50 text-emerald-900 w-full sm:w-auto"
                   >
                     Try Sample
                   </button>
@@ -782,7 +782,7 @@ export default function ProductVerifyPage() {
                     
                     {/* Interactive Map */}
                     {(meta?.farmLatitude && meta?.farmLongitude) && (
-                      <div className="mb-6 h-80 rounded-xl overflow-hidden">
+                      <div className="mb-6 h-80 rounded-xl overflow-hidden relative isolate z-0">
                         <FarmMap 
                           latitude={parseFloat(meta.farmLatitude)} 
                           longitude={parseFloat(meta.farmLongitude)}

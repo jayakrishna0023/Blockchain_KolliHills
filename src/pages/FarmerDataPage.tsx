@@ -191,34 +191,34 @@ const FarmerDataPage: React.FC = () => {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="mb-8">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between mb-6 gap-3">
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all border border-gray-200"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all border border-gray-200"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="font-semibold text-gray-700">Back</span>
             </Link>
             <button
               onClick={() => navigate('/farmer/data/new')}
-              className="inline-flex items-center gap-2 px-6 py-2.5 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-colors shadow-sm"
+              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-colors shadow-sm"
             >
               <Plus className="w-5 h-5" />
-              New Record
+              <span>New Record</span>
             </button>
           </div>
 
           {/* Stats Cards */}
-          <div className="bg-white rounded-2xl shadow-sm border-2 border-black p-8 mb-6">
-            <div className="flex items-center justify-between mb-8">
+          <div className="bg-white rounded-2xl shadow-sm border-2 border-black p-4 sm:p-6 md:p-8 mb-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 sm:mb-8 gap-4">
               <div>
-                <h1 className="text-4xl font-black text-black mb-2">Farm Records</h1>
-                <p className="text-gray-600 text-lg">Comprehensive harvest data management</p>
+                <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-black mb-2">Farm Records</h1>
+                <p className="text-gray-600 text-sm sm:text-base md:text-lg">Comprehensive harvest data management</p>
               </div>
-              <Package className="w-12 h-12 text-gray-900" />
+              <Package className="w-10 h-10 sm:w-12 sm:h-12 text-gray-900 flex-shrink-0" />
             </div>
             
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
               <div className="bg-gray-50 rounded-xl p-6 border-2 border-gray-200">
                 <div className="flex items-center justify-between mb-3">
                   <Package className="w-8 h-8 text-gray-900" />
@@ -256,8 +256,8 @@ const FarmerDataPage: React.FC = () => {
 
         {/* Filters */}
         <div className="mb-6 bg-white rounded-xl shadow-sm border border-gray-200 p-4">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-4">
-            <div className="md:col-span-4 relative">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4 mb-4">
+            <div className="sm:col-span-2 lg:col-span-4 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
               <input
                 type="text"
@@ -268,11 +268,11 @@ const FarmerDataPage: React.FC = () => {
               />
             </div>
             
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <select
                 value={filterCrop}
                 onChange={(e) => setFilterCrop(e.target.value)}
-                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-black outline-none bg-white font-semibold"
+                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-black outline-none bg-white font-semibold text-sm sm:text-base"
               >
                 <option value="all">All Crops</option>
                 {uniqueCrops.map(crop => (
@@ -281,11 +281,11 @@ const FarmerDataPage: React.FC = () => {
               </select>
             </div>
 
-            <div className="md:col-span-2">
+            <div className="lg:col-span-2">
               <select
                 value={filterQuality}
                 onChange={(e) => setFilterQuality(e.target.value)}
-                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-black outline-none bg-white font-semibold"
+                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-black outline-none bg-white font-semibold text-sm sm:text-base"
               >
                 <option value="all">All Grades</option>
                 {uniqueQualities.map(quality => (
@@ -294,7 +294,7 @@ const FarmerDataPage: React.FC = () => {
               </select>
             </div>
 
-            <div className="md:col-span-2 flex gap-2">
+            <div className="lg:col-span-2 flex gap-2">
               <button
                 onClick={() => setViewMode('grid')}
                 className={`flex-1 p-2.5 rounded-lg font-bold transition-all ${viewMode === 'grid' ? 'bg-black text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
@@ -309,14 +309,15 @@ const FarmerDataPage: React.FC = () => {
               </button>
             </div>
             
-            <div className="md:col-span-2">
+            <div className="sm:col-span-2 lg:col-span-2">
               <button
                 onClick={exportCSV}
                 disabled={filtered.length === 0}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
               >
                 <Download className="w-5 h-5" />
-                Export CSV
+                <span className="hidden sm:inline">Export CSV</span>
+                <span className="sm:hidden">Export</span>
               </button>
             </div>
           </div>
@@ -536,31 +537,32 @@ const FarmerDataPage: React.FC = () => {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between bg-white rounded-xl shadow-sm border-2 border-gray-200 px-6 py-4">
-            <div className="text-sm font-bold text-gray-700">
-              Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, sorted.length)} of {sorted.length} records
+          <div className="flex flex-col sm:flex-row items-center justify-between bg-white rounded-xl shadow-sm border-2 border-gray-200 px-4 sm:px-6 py-4 gap-4">
+            <div className="text-xs sm:text-sm font-bold text-gray-700 text-center sm:text-left">
+              Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, sorted.length)} of {sorted.length}
             </div>
             
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-center">
               <button
                 onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                 disabled={currentPage === 1}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-white border-2 border-gray-200 rounded-lg font-bold hover:bg-gray-50 hover:border-black transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200"
+                className="inline-flex items-center justify-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 bg-white border-2 border-gray-200 rounded-lg font-bold hover:bg-gray-50 hover:border-black transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 text-sm sm:text-base"
               >
                 <ChevronLeft className="w-4 h-4" />
-                Previous
+                <span className="hidden xs:inline">Previous</span>
+                <span className="xs:hidden">Prev</span>
               </button>
               
-              <div className="px-6 py-2 bg-black text-white rounded-lg font-black">
+              <div className="px-4 sm:px-6 py-2 bg-black text-white rounded-lg font-black text-sm sm:text-base whitespace-nowrap">
                 {currentPage} / {totalPages}
               </div>
               
               <button
                 onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
                 disabled={currentPage === totalPages}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-white border-2 border-gray-200 rounded-lg font-bold hover:bg-gray-50 hover:border-black transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200"
+                className="inline-flex items-center justify-center gap-1 sm:gap-2 px-3 sm:px-4 py-2 bg-white border-2 border-gray-200 rounded-lg font-bold hover:bg-gray-50 hover:border-black transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200 text-sm sm:text-base"
               >
-                Next
+                <span>Next</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>

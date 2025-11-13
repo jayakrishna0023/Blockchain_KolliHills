@@ -74,9 +74,9 @@ export default function FarmMap({ latitude, longitude, farmName, elevation, zoom
   }, [latitude, longitude, farmName, elevation, zoom]);
 
   return (
-    <div className="relative w-full h-full">
-      <div id="farm-map" className="w-full h-full rounded-xl border-2 border-emerald-200"></div>
-      <div className="absolute top-3 right-3 bg-white/90 backdrop-blur px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-900 border border-emerald-200 shadow-sm">
+    <div className="relative w-full h-full isolate">
+      <div id="farm-map" className="w-full h-full rounded-xl border-2 border-emerald-200 relative z-0"></div>
+      <div className="absolute top-3 right-3 bg-white/90 backdrop-blur px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-900 border border-emerald-200 shadow-sm z-10 pointer-events-none">
         🌍 Live Map View
       </div>
     </div>

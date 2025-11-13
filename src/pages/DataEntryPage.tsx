@@ -143,33 +143,33 @@ export default function DataEntryPage() {
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="mb-8">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between mb-6 gap-3">
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow border border-gray-200"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow border border-gray-200"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="font-semibold text-gray-700">Back</span>
             </Link>
             
-            <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-lg border border-gray-200">
+            <div className="flex items-center justify-center gap-2 px-4 py-2 bg-white rounded-lg border border-gray-200">
               <Shield className="w-5 h-5 text-gray-900" />
-              <span className="text-sm font-semibold text-gray-900">Blockchain Verified</span>
+              <span className="text-xs sm:text-sm font-semibold text-gray-900">Blockchain Verified</span>
             </div>
           </div>
 
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">Product Registration</h1>
-            <p className="text-gray-600">Register your product on the VeChain blockchain with instant verification</p>
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Product Registration</h1>
+            <p className="text-sm sm:text-base text-gray-600">Register your product on the VeChain blockchain with instant verification</p>
           </div>
         </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Product Information */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-              <Package className="w-6 h-6" />
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-4 sm:mb-6 flex items-center gap-2">
+              <Package className="w-5 h-5 sm:w-6 sm:h-6" />
               Product Information
             </h2>
             
@@ -419,26 +419,26 @@ export default function DataEntryPage() {
           </div>
 
           {/* Blockchain Info */}
-          <div className="bg-gray-50 rounded-lg border border-gray-200 p-6">
-            <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
+          <div className="bg-gray-50 rounded-lg border border-gray-200 p-4 sm:p-6">
+            <h3 className="text-base sm:text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
               <Shield className="w-5 h-5" />
               Blockchain Benefits
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="flex items-center gap-2 text-sm text-gray-700">
-                <CheckCircle className="w-5 h-5 text-gray-900 flex-shrink-0" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+              <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-700">
+                <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 text-gray-900 flex-shrink-0" />
                 <span className="font-medium">Immutable product registration</span>
               </div>
-              <div className="flex items-center gap-2 text-sm text-gray-700">
-                <CheckCircle className="w-5 h-5 text-gray-900 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-700">
+                <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 text-gray-900 flex-shrink-0" />
                 <span className="font-medium">VeChain blockchain verification</span>
               </div>
-              <div className="flex items-center gap-2 text-sm text-gray-700">
-                <CheckCircle className="w-5 h-5 text-gray-900 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-700">
+                <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 text-gray-900 flex-shrink-0" />
                 <span className="font-medium">Instant QR code generation</span>
               </div>
-              <div className="flex items-center gap-2 text-sm text-gray-700">
-                <CheckCircle className="w-5 h-5 text-gray-900 flex-shrink-0" />
+              <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-700">
+                <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 text-gray-900 flex-shrink-0" />
                 <span className="font-medium">Global supply chain tracking</span>
               </div>
             </div>

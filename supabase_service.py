@@ -25,6 +25,7 @@ class SupabaseService:
         self.supabase_key = supabase_key
         self.supabase: Client = create_client(supabase_url, supabase_key)
         self.qr_bucket = "qr-codes"
+        self.blog_media_bucket = "farmer-blog-media"
         
         # Initialize storage bucket for QR codes
         self._init_storage()
@@ -44,6 +45,16 @@ class SupabaseService:
                 logger.info(f"Created storage bucket: {self.qr_bucket}")
             else:
                 logger.info(f"Storage bucket exists: {self.qr_bucket}")
+
+            # Create blog media bucket if not exists
+            if self.blog_media_bucket not in bucket_names:
+                self.supabase.storage.create_bucket(
+                    self.blog_media_bucket,
+                    {"public": True}
+                )
+                logger.info(f"Created storage bucket: {self.blog_media_bucket}")
+            else:
+                logger.info(f"Storage bucket exists: {self.blog_media_bucket}")
                 
         except Exception as e:
             logger.error(f"Storage initialization error: {e}")
@@ -311,7 +322,6 @@ class SupabaseService:
                 "buckets": len(buckets),
                 "timestamp": datetime.utcnow().isoformat()
             }
-            
         except Exception as e:
             return {
                 "status": "unhealthy",
@@ -320,6 +330,126 @@ class SupabaseService:
                 "error": str(e),
                 "timestamp": datetime.utcnow().isoformat()
             }
+
+    # === Farmer History Persistence ===
+
+    async def get_farmer_history(self, farmer_id: str) -> Optional[Dict]:
+        """Fetch extended farmer history (biography, land, yields, inputs, weather, timeline)."""
+        try:
+            result = self.supabase.table('farmer_history').select('*').eq('farmer_id', farmer_id).execute()
+            if result.data:
+                return result.data[0]
+            return None
+        except Exception as e:
+            logger.error(f"Error fetching farmer history {farmer_id}: {e}")
+            return None
+
+    async def upsert_farmer_history(self, farmer_id: str, history: Dict) -> Dict:
+        """Insert or update farmer history. Accepts raw dict with JSON-friendly fields."""
+        try:
+            payload = {"farmer_id": farmer_id, **history, "updated_at": datetime.utcnow().isoformat()}
+            # Check existing
+            existing = self.supabase.table('farmer_history').select('farmer_id').eq('farmer_id', farmer_id).execute()
+            if existing.data:
+                result = self.supabase.table('farmer_history').update(payload).eq('farmer_id', farmer_id).execute()
+            else:
+                result = self.supabase.table('farmer_history').insert(payload).execute()
+            if result.data:
+                return result.data[0]
+            raise Exception('Failed to upsert farmer history')
+        except Exception as e:
+            logger.error(f"Error upserting farmer history {farmer_id}: {e}")
+            raise e
+
+    async def append_farmer_timeline_event(self, farmer_id: str, event: Dict) -> Dict:
+        """Append a single timeline event to existing history, creating record if missing."""
+        try:
+            current = await self.get_farmer_history(farmer_id)
+            if not current:
+                current_timeline = [event]
+                history = {"timeline": current_timeline}
+                return await self.upsert_farmer_history(farmer_id, history)
+            timeline = current.get('timeline') or []
+            timeline.append(event)
+            updated = {k: v for k, v in current.items() if k != 'timeline'}
+            updated['timeline'] = timeline
+            return await self.upsert_farmer_history(farmer_id, updated)
+        except Exception as e:
+            logger.error(f"Error appending timeline event for {farmer_id}: {e}")
+            raise e
+
+    # === Farmer Blog Posts ===
+
+    async def get_farmer_blog_posts(self, farmer_id: str, public_only: bool = False) -> List[Dict]:
+        """List blog posts for a farmer. If public_only=True, only return public posts."""
+        try:
+            query = self.supabase.table('farmer_blog_posts').select('*').eq('farmer_id', farmer_id)
+            if public_only:
+                query = query.eq('is_public', True)
+            result = query.order('created_at', desc=True).execute()
+            return result.data or []
+        except Exception as e:
+            logger.error(f"Error fetching blog posts for {farmer_id}: {e}")
+            return []
+
+    async def list_public_blog_posts(self, limit: int = 50) -> List[Dict]:
+        """List latest public blog posts across all farmers."""
+        try:
+            result = self.supabase.table('farmer_blog_posts').select('*').eq('is_public', True).order('created_at', desc=True).limit(limit).execute()
+            return result.data or []
+        except Exception as e:
+            logger.error(f"Error listing public blog posts: {e}")
+            return []
+
+    async def create_farmer_blog_post(self, post: Dict) -> Dict:
+        """Create a new blog post."""
+        try:
+            post = {**post, 'created_at': datetime.utcnow().isoformat(), 'updated_at': datetime.utcnow().isoformat()}
+            result = self.supabase.table('farmer_blog_posts').insert(post).execute()
+            if result.data:
+                return result.data[0]
+            raise Exception('Failed to create blog post')
+        except Exception as e:
+            logger.error(f"Error creating blog post: {e}")
+            raise e
+
+    async def update_farmer_blog_post(self, farmer_id: str, post_id: str, updates: Dict) -> Dict:
+        """Update an existing blog post belonging to farmer_id."""
+        try:
+            updates = {**updates, 'updated_at': datetime.utcnow().isoformat()}
+            result = self.supabase.table('farmer_blog_posts').update(updates).eq('id', post_id).eq('farmer_id', farmer_id).execute()
+            if result.data:
+                return result.data[0]
+            raise Exception('Failed to update blog post')
+        except Exception as e:
+            logger.error(f"Error updating blog post {post_id}: {e}")
+            raise e
+
+    async def delete_farmer_blog_post(self, farmer_id: str, post_id: str) -> bool:
+        """Delete a blog post by id for a given farmer."""
+        try:
+            self.supabase.table('farmer_blog_posts').delete().eq('id', post_id).eq('farmer_id', farmer_id).execute()
+            return True
+        except Exception as e:
+            logger.error(f"Error deleting blog post {post_id}: {e}")
+            return False
+
+    async def upload_blog_media(self, farmer_id: str, file_bytes: bytes, filename: str, content_type: str = 'image/jpeg') -> Optional[str]:
+        """Upload media file to blog media bucket and return public URL."""
+        try:
+            # path: farmer_id/YYYY/MM/uuid-filename
+            now = datetime.utcnow()
+            safe_name = filename.replace(' ', '_')
+            path = f"blog/{farmer_id}/{now.year}/{now.month:02d}/{hashlib.sha1((safe_name+str(now.timestamp())).encode()).hexdigest()[:10]}_{safe_name}"
+            self.supabase.storage.from_(self.blog_media_bucket).upload(path, file_bytes, {"content-type": content_type})
+            url = self.supabase.storage.from_(self.blog_media_bucket).get_public_url(path)
+            return url
+        except StorageException as e:
+            logger.error(f"Storage error uploading blog media: {e}")
+            return None
+        except Exception as e:
+            logger.error(f"Error uploading blog media: {e}")
+            return None
 
 # Global Supabase service instance
 supabase_service: Optional[SupabaseService] = None

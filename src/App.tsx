@@ -1,23 +1,146 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
-import HomePage from './pages/HomePage'
+import { useEffect } from 'react'
+import LandingPage from './pages/LandingPage'
+import RoleDashboard from './pages/RoleDashboard'
 import DataEntryPage from './pages/DataEntryPage'
 import AdminPanelPage from './pages/AdminPanelPage'
 import ProductVerifyPage from './pages/ProductVerifyPage'
 import VeChainBlockVerifyPage from './pages/VeChainBlockVerifyPage'
+import LoginPage from './pages/LoginPage'
+import SignupPage from './pages/SignupPage'
+import AccessDeniedPage from './pages/AccessDeniedPage'
+import ProtectedRoute from './components/ProtectedRoute'
+import { authService } from './services/auth'
+import AdminProductsPage from './pages/AdminProductsPage'
+import AdminProductDetailPage from './pages/AdminProductDetailPage'
+import FarmerProfilePage from './pages/FarmerProfilePage'
+import FarmerYieldsPage from './pages/FarmerYieldsPage'
+import FarmerYieldsGalleryPage from './pages/FarmerYieldsGalleryPage'
+import FarmerBlogPage from './pages/FarmerBlogPage'
+import FarmerStoriesPage from './pages/FarmerStoriesPage'
+import FarmerBlogEditorPage from './pages/FarmerBlogEditorPage'
+import FarmerDataPage from './pages/FarmerDataPage'
+import FarmerDataEditorPage from './pages/FarmerDataEditorPage'
 
 function App() {
   console.log('🚀 KOLLIHILLS Blockchain App initializing...')
+
+  // Check authentication on mount
+  useEffect(() => {
+    const token = authService.getToken();
+    const user = authService.getCurrentUser();
+    
+    if (token && user) {
+      console.log('✅ User authenticated:', user.email, '| Role:', user.role);
+    } else {
+      console.log('⚠️ No active session - showing public landing page');
+    }
+  }, []);
   
   return (
     <Router>
-      <div className="min-h-screen bg-space-black relative overflow-hidden">
+      <div className="min-h-screen bg-white text-gray-900">
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/data-entry" element={<DataEntryPage />} />
-          <Route path="/admin" element={<AdminPanelPage />} />
+          {/* Public Routes */}
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
           <Route path="/verify" element={<ProductVerifyPage />} />
+          <Route path="/product-verify" element={<ProductVerifyPage />} />
           <Route path="/vechain/block/:blockId" element={<VeChainBlockVerifyPage />} />
+          <Route path="/farmers/:farmerId" element={<FarmerProfilePage />} />
+          <Route path="/farmers/:farmerId/yields" element={<FarmerYieldsPage />} />
+          <Route path="/farmer-blog" element={<FarmerBlogPage />} />
+          <Route 
+            path="/farmer/blog/new" 
+            element={
+              <ProtectedRoute requiredRoles={["farmer"]}>
+                <FarmerBlogEditorPage />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/farmer/blog/:id/edit" 
+            element={
+              <ProtectedRoute requiredRoles={["farmer"]}>
+                <FarmerBlogEditorPage />
+              </ProtectedRoute>
+            } 
+          />
+          <Route path="/farmer-stories" element={<FarmerStoriesPage />} />
+          <Route path="/yields-gallery" element={<FarmerYieldsGalleryPage />} />
+          <Route path="/access-denied" element={<AccessDeniedPage />} />
+          {/* New Farmer Data routes */}
+          <Route 
+            path="/farmer-data" 
+            element={
+              <ProtectedRoute requiredRoles={["farmer"]}>
+                <FarmerDataPage />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/farmer/data/new" 
+            element={
+              <ProtectedRoute requiredRoles={["farmer"]}>
+                <FarmerDataEditorPage />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/farmer/data/:id/edit" 
+            element={
+              <ProtectedRoute requiredRoles={["farmer"]}>
+                <FarmerDataEditorPage />
+              </ProtectedRoute>
+            } 
+          />
+          
+          {/* Protected Routes - Require Authentication */}
+          <Route 
+            path="/dashboard" 
+            element={
+              <ProtectedRoute>
+                <RoleDashboard />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/data-entry" 
+            element={
+              <ProtectedRoute requiredRoles={["farmer","admin"]}>
+                <DataEntryPage />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/admin" 
+            element={
+              <ProtectedRoute requiredRoles={["farmer","admin"]}>
+                <AdminPanelPage />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/admin/products" 
+            element={
+              <ProtectedRoute requiredRoles={["admin"]}>
+                <AdminProductsPage />
+              </ProtectedRoute>
+            } 
+          />
+          <Route 
+            path="/admin/products/:batchId" 
+            element={
+              <ProtectedRoute requiredRoles={["admin"]}>
+                <AdminProductDetailPage />
+              </ProtectedRoute>
+            } 
+          />
+          
+          {/* Catch all - redirect to landing */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         
         {/* 🌟 Modern Toast Notifications */}

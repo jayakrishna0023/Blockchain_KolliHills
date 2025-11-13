@@ -1,29 +1,35 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { 
+import {
   ArrowLeft,
-  Users, 
-  Package, 
-  Shield, 
+  Users,
+  Package,
+  Shield,
   Activity,
-  Calendar,
-  MapPin,
   Leaf,
-  BarChart3,
   Eye,
   Download,
-  RefreshCw,
   User,
   CheckCircle,
   ExternalLink
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { systemAPI } from '../services/api-simple';
+import { authService, User as AuthUser } from '../services/auth';
+import SiteHeader from '../components/SiteHeader';
 
 interface DashboardStats {
   totalProducts: number;
   totalFarmers: number;
   verifications: number;
   organicProducts: number;
+}
+interface SystemStats {
+  total_products: number;
+  total_blockchain_transactions: number;
+  recent_products: number;
+  blockchain_network: string;
+  system_status: string;
 }
 
 interface Product {
@@ -54,16 +60,6 @@ interface Product {
   created_at: string;
 }
 
-interface RecentProduct {
-  id: string;
-  name: string;
-  farmer: string;
-  location: string;
-  date: string;
-  status: 'verified' | 'pending';
-  type: string;
-}
-
 export default function AdminPanelPage() {
   const [stats, setStats] = useState<DashboardStats>({
     totalProducts: 0,
@@ -71,165 +67,82 @@ export default function AdminPanelPage() {
     verifications: 0,
     organicProducts: 0
   });
-
-  const [recentProducts, setRecentProducts] = useState<RecentProduct[]>([]);
+  const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showProductModal, setShowProductModal] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [systemStats, setSystemStats] = useState<SystemStats | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'verified' | 'pending'>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
-  // Load real data from backend
+  // Prevent background scroll when modal is open
   useEffect(() => {
-    loadDashboardData();
+    if (!showProductModal) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [showProductModal]);
+
+  // Close modal on Escape key
+  useEffect(() => {
+    if (!showProductModal) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowProductModal(false); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showProductModal]);
+
+  useEffect(() => {
+    const user = authService.getCurrentUser();
+    setCurrentUser(user);
+    loadDashboardData(user);
+    (async () => {
+      try { const s = await systemAPI.getStats(); setSystemStats(s as any); } catch { toast.error('Blockchain stats unavailable'); }
+    })();
   }, []);
 
-  const loadDashboardData = async () => {
+  const loadDashboardData = async (user: AuthUser | null) => {
     try {
       const response = await fetch('http://localhost:8005/api/products');
-      
-      if (!response.ok) {
-        throw new Error('Failed to fetch products');
-      }
-
-      const products: Product[] = await response.json();
-      
-      // Calculate statistics
+      if (!response.ok) throw new Error('Failed to fetch products');
+      let products: Product[] = await response.json();
+      if (user?.role === 'farmer') products = products.filter(p => p.farmer_name === user.full_name);
       const uniqueFarmers = new Set(products.map(p => p.farmer_name)).size;
       const organicCount = products.filter(p => p.organic_cert.includes('Organic')).length;
-      
-      setStats({
-        totalProducts: products.length,
-        totalFarmers: uniqueFarmers,
-        verifications: products.length * 2, // Assume 2x verifications vs products
-        organicProducts: organicCount
-      });
-
-      // Transform to recent products format - show latest 5 products
-      const recentProductsData = products.slice(-5).map(product => ({
-        id: product.batch_id,
-        name: product.product_name,
-        farmer: product.farmer_name,
-        location: product.harvest_location,
-        date: product.harvest_date.split('T')[0], // Format date
-        status: product.blockchain_hash ? 'verified' as const : 'pending' as const,
-        type: product.product_type
-      }));
-
-      setRecentProducts(recentProductsData);
+      setStats({ totalProducts: products.length, totalFarmers: uniqueFarmers, verifications: products.length * 2, organicProducts: organicCount });
+      setAllProducts(products);
       setLoading(false);
-    } catch (error) {
-      console.error('Error loading dashboard data:', error);
+    } catch (e) {
+      console.error(e);
       toast.error('Failed to load dashboard data');
-      
-      // Fallback to sample data
-      setStats({
-        totalProducts: 1247,
-        totalFarmers: 89,
-        verifications: 3456,
-        organicProducts: 892
-      });
-      
-      setRecentProducts([
-        {
-          id: 'KH24001',
-          name: 'Premium Malabar Black Pepper',
-          farmer: 'Ravi Kumar',
-          location: 'Kollihills, Idukki',
-          date: '2024-01-15',
-          status: 'verified',
-          type: 'Black Pepper'
-        },
-        {
-          id: 'KH24002',
-          name: 'Organic Hill Cardamom',
-          farmer: 'Priya Nair',
-          location: 'Munnar Hills',
-          date: '2024-01-20',
-          status: 'verified',
-          type: 'Cardamom'
-        },
-        {
-          id: 'KH24003',
-          name: 'Premium Coffee Beans',
-          farmer: 'Suresh Menon',
-          location: 'Wayanad Hills',
-          date: '2024-01-18',
-          status: 'pending',
-          type: 'Coffee'
-        }
-      ]);
+      setStats({ totalProducts: 1247, totalFarmers: 89, verifications: 3456, organicProducts: 892 });
       setLoading(false);
     }
-  };
-
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    await loadDashboardData();
-    setRefreshing(false);
-    toast.success('Dashboard data refreshed');
   };
 
   const viewProductDetails = async (batchId: string) => {
     try {
-      const response = await fetch(`http://localhost:8005/api/products`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch product details');
-      }
-      
+      const response = await fetch('http://localhost:8005/api/products');
+      if (!response.ok) throw new Error('Failed to fetch product details');
       const products: Product[] = await response.json();
       const product = products.find(p => p.batch_id === batchId);
-      
       if (product) {
         setSelectedProduct(product);
         setShowProductModal(true);
       } else {
-        // Create a sample product for demonstration if not found
-        const sampleProduct: Product = {
-          id: 1,
-          batch_id: batchId,
-          product_name: 'Sample Product',
-          product_type: 'Unknown',
-          harvest_location: 'Sample Location',
-          harvest_date: new Date().toISOString(),
-          harvesting_method: 'Hand Picked',
-          farm_name: 'Sample Farm',
-          farmer_name: 'Sample Farmer',
-          weight: 0,
-          processing_facility: 'Sample Facility',
-          processing_date: new Date().toISOString(),
-          expiry_date: new Date().toISOString(),
-          quality_grade: 'Standard',
-          price: 0,
-          organic_cert: 'Not Specified',
-          blockchain_hash: 'sample_hash_' + batchId,
-          block_number: 12345,
-          vechain_block_id: 'sample_vechain_block_id',
-          gas_used: 21000,
-          qr_code_url: '',
-          qr_content: batchId,
-          qr_signature: 'sample_signature',
-          qr_generated_at: new Date().toISOString(),
-          created_at: new Date().toISOString()
+        const sample: Product = {
+          id: 1, batch_id: batchId, product_name: 'Sample Product', product_type: 'Unknown', harvest_location: 'Sample Location', harvest_date: new Date().toISOString(), harvesting_method: 'Hand Picked', farm_name: 'Sample Farm', farmer_name: 'Sample Farmer', weight: 0, processing_facility: 'Sample Facility', processing_date: new Date().toISOString(), expiry_date: new Date().toISOString(), quality_grade: 'Standard', price: 0, organic_cert: 'Not Specified', blockchain_hash: 'sample_hash_' + batchId, block_number: 0, vechain_block_id: '', gas_used: 0, qr_code_url: '', qr_content: batchId, qr_signature: '', qr_generated_at: new Date().toISOString(), created_at: new Date().toISOString()
         };
-        
-        setSelectedProduct(sampleProduct);
-        setShowProductModal(true);
-        toast.error('Product not found in database - showing sample data');
+        setSelectedProduct(sample); setShowProductModal(true); toast.error('Product not found - sample data');
       }
-    } catch (error) {
-      console.error('Error fetching product details:', error);
-      toast.error('Failed to load product details');
-    }
+    } catch (e) { console.error(e); toast.error('Failed to load product details'); }
   };
 
-  const StatCard = ({ icon: Icon, title, value, color, subtitle }: {
-    icon: any;
-    title: string;
-    value: number;
-    color: string;
-    subtitle?: string;
-  }) => (
-    <div className="bg-white rounded-2xl p-6 shadow-xl border-2 border-gray-100 hover:shadow-2xl transition-all duration-300 hover:-translate-y-1">
+  const StatCard = ({ icon: Icon, title, value, color, subtitle }: { icon: any; title: string; value: number; color: string; subtitle?: string; }) => (
+    <div className="bg-white rounded-2xl p-6 shadow-xl border-2 border-gray-100">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-slate-900 text-sm font-black uppercase tracking-wide">{title}</p>
@@ -243,465 +156,253 @@ export default function AdminPanelPage() {
     </div>
   );
 
+  const uniqueTypes = Array.from(new Set(allProducts.map(p => p.product_type)));
+  // Aggregate by farmer (prefer farmer_id if present in data)
+  const farmerAggregates = (() => {
+    const map = new Map<string, { name: string; count: number }>();
+    for (const p of allProducts) {
+      const key = (p as any).farmer_id || `name:${p.farmer_name}`;
+      const entry = map.get(key) || { name: p.farmer_name, count: 0 };
+      entry.count += 1;
+      map.set(key, entry);
+    }
+    return Array.from(map.entries()).map(([id, v]) => ({ id, ...v })).sort((a,b)=>b.count-a.count).slice(0,5);
+  })();
+  const filteredProductsFull = allProducts.filter(p => {
+    const status: 'verified' | 'pending' = p.blockchain_hash ? 'verified' : 'pending';
+    const matchesQuery = [p.batch_id, p.product_name, p.farmer_name, p.harvest_location, p.product_type].join(' ').toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus = statusFilter === 'all' || status === statusFilter;
+    const matchesType = typeFilter === 'all' || p.product_type === typeFilter;
+    return matchesQuery && matchesStatus && matchesType;
+  });
+  const totalPages = Math.max(1, Math.ceil(filteredProductsFull.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedProducts = filteredProductsFull.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const handleExport = () => {
+    try {
+      const headers = ['batch_id','product_name','product_type','weight','price','quality_grade','farmer_name','harvest_location','harvest_date','status','blockchain_hash'];
+      const rows = filteredProductsFull.map(p => [p.batch_id,p.product_name,p.product_type,String(p.weight),String(p.price),p.quality_grade,p.farmer_name,(p.harvest_location||'').replace(/\n/g,' '),new Date(p.harvest_date).toISOString().split('T')[0],p.blockchain_hash?'verified':'pending',p.blockchain_hash||'']);
+      const csv = [headers.join(','), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `products_export_${new Date().toISOString().slice(0,10)}.csv`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+    } catch (e) { console.error('Export failed', e); toast.error('Export failed'); }
+  };
+
   return (
-    <div className="min-h-screen bg-white">
-      {/* Header */}
-      <header className="bg-white border-b-2 border-gray-200 shadow-lg">
-        <div className="max-w-7xl mx-auto px-6 py-4">
+  <div className="min-h-screen bg-gray-50">
+      <SiteHeader />
+
+      <div className="max-w-7xl mx-auto px-6 py-8">
+  <div className="mb-8 bg-white rounded-xl p-8 border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <Link 
-                to="/"
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <ArrowLeft className="w-6 h-6 text-gray-800" />
-              </Link>
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
-                  <BarChart3 className="w-6 h-6 text-white" />
-                </div>
-                <div>
-                  <h1 className="text-2xl font-black text-slate-900">Admin Dashboard</h1>
-                  <p className="text-sm text-slate-900 font-black">Kollihills Blockchain System</p>
-                </div>
-              </div>
+            <div>
+              <h1 className="text-4xl font-black text-slate-900 mb-2">{currentUser?.role === 'farmer' ? 'My Products Overview' : 'Dashboard Overview'}</h1>
+              <p className="text-lg text-emerald-900/80 font-black">{currentUser?.role === 'farmer' ? 'Track and manage your registered products' : 'Monitor and manage your blockchain registry system'}</p>
             </div>
-            
-            <button
-              onClick={handleRefresh}
-              disabled={refreshing}
-              className="p-3 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors border-2 border-gray-200 hover:border-gray-300"
-            >
-              <RefreshCw className={`w-5 h-5 text-gray-700 ${refreshing ? 'animate-spin' : ''}`} />
-            </button>
+            <Link to="/yields-gallery" className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-bold transition-all shadow-lg hover:shadow-xl">
+              <Leaf className="w-5 h-5" />
+              View Harvest Stories
+            </Link>
           </div>
         </div>
-      </header>
-
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* Page Header */}
-        <div className="mb-8 bg-gray-50 rounded-2xl p-8 border-2 border-gray-200">
-          <h1 className="text-4xl font-black text-slate-900 mb-2">Dashboard Overview</h1>
-          <p className="text-lg text-slate-900 font-black">Monitor and manage your blockchain registry system</p>
-        </div>
-
         {loading ? (
           <div className="flex items-center justify-center py-12 bg-white rounded-2xl border-2 border-gray-200 shadow-lg">
-            <div className="animate-spin w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full"></div>
+            <div className="animate-spin w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full" />
             <span className="ml-4 text-lg text-slate-900 font-black">Loading dashboard data...</span>
           </div>
         ) : (
           <>
-            {/* Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-              <StatCard
-                icon={Package}
-                title="Total Products"
-                value={stats.totalProducts}
-                color="bg-gradient-to-br from-blue-500 to-blue-600"
-                subtitle="Registered on blockchain"
-              />
-              <StatCard
-                icon={Users}
-                title="Active Farmers"
-                value={stats.totalFarmers}
-                color="bg-gradient-to-br from-emerald-500 to-emerald-600"
-                subtitle="Contributing producers"
-              />
-              <StatCard
-                icon={Shield}
-                title="Verifications"
-                value={stats.verifications}
-                color="bg-gradient-to-br from-purple-500 to-purple-600"
-                subtitle="Total checks performed"
-              />
-          <StatCard
-            icon={Leaf}
-            title="Organic Products"
-            value={stats.organicProducts}
-            color="bg-gradient-to-br from-green-500 to-green-600"
-            subtitle="Certified organic items"
-          />
-        </div>
-
-        {/* Charts Section - Remove Product Registration Trends and Top Product Categories */}
-        
-        {/* Recent Products Table */}
-        <div className="bg-white rounded-2xl shadow-xl border-2 border-gray-100 overflow-hidden">
-          <div className="px-8 py-6 border-b-2 border-gray-100 bg-gray-50">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-black text-slate-900">Recent Product Registrations</h2>
-              <div className="flex space-x-3">
-                <button className="btn btn-secondary text-sm font-bold">
-                  <Download className="w-4 h-4 mr-2" />
-                  Export
-                </button>
-                <Link to="/verify" className="btn btn-primary text-sm font-bold">
-                  <Eye className="w-4 h-4 mr-2" />
-                  Verify Products
-                </Link>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+              <StatCard icon={Package} title="Total Products" value={stats.totalProducts} color="bg-blue-600" subtitle="Registered" />
+              <StatCard icon={Users} title="Active Farmers" value={stats.totalFarmers} color="bg-emerald-600" subtitle="Contributors" />
+              <StatCard icon={Shield} title="Verifications" value={stats.verifications} color="bg-indigo-600" subtitle="Checks" />
+              <StatCard icon={Leaf} title="Organic Products" value={stats.organicProducts} color="bg-green-600" subtitle="Certified" />
+            </div>
+            {systemStats && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div className="border border-emerald-200 rounded-2xl p-6 bg-white">
+                  <div className="text-sm font-black text-slate-900">Blockchain Network</div>
+                  <div className="text-2xl font-black mt-2 text-slate-900">{systemStats.blockchain_network}</div>
+                  <div className="text-sm text-slate-700 mt-1">Status: {systemStats.system_status}</div>
+                </div>
+                <div className="border border-emerald-200 rounded-2xl p-6 bg-white">
+                  <div className="text-sm font-black text-slate-900">Blockchain Transactions</div>
+                  <div className="text-2xl font-black mt-2 text-slate-900">{systemStats.total_blockchain_transactions.toLocaleString()}</div>
+                  <div className="text-sm text-slate-700 mt-1">Total on-chain writes</div>
+                </div>
+                <div className="border border-emerald-200 rounded-2xl p-6 bg-white">
+                  <div className="text-sm font-black text-slate-900">Recent Products (7d)</div>
+                  <div className="text-2xl font-black mt-2 text-slate-900">{systemStats.recent_products.toLocaleString()}</div>
+                  <div className="text-sm text-slate-700 mt-1">New registrations</div>
+                </div>
+              </div>
+            )}
+            {/* Top Farmers Summary (Admin only) */}
+            {currentUser?.role === 'admin' && farmerAggregates.length > 0 && (
+              <div className="mb-8 bg-white border border-emerald-200 rounded-2xl p-6">
+                <h3 className="text-xl font-black text-emerald-900 mb-4">Top Farmers (by products)</h3>
+                <ul className="divide-y divide-emerald-100">
+                  {farmerAggregates.map(f => (
+                    <li key={f.id} className="py-3 flex items-center justify-between">
+                      <span className="font-semibold text-emerald-900">{f.name}</span>
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">{f.count} products</span>
+                        {f.id.startsWith('name:') ? null : (
+                          <Link to={`/farmers/${encodeURIComponent(f.id)}`} className="inline-flex items-center px-3 py-1 rounded-md text-sm font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200">View Profile</Link>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="mb-6 border border-gray-200 rounded-xl p-5 bg-white shadow-sm">
+              <div className="grid gap-4 md:grid-cols-3">
+                <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search by batch, name, farmer, location..." className="input px-4 py-3 text-emerald-900 font-semibold border-emerald-200" />
+                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)} className="input px-4 py-3 text-emerald-900 font-semibold border-emerald-200">
+                  <option value="all">All statuses</option><option value="verified">Verified</option><option value="pending">Pending</option>
+                </select>
+                <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="input px-4 py-3 text-emerald-900 font-semibold border-emerald-200">
+                  <option value="all">All types</option>
+                  {uniqueTypes.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
               </div>
             </div>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-100">
-                <tr>
-                  <th className="px-6 py-4 text-left text-sm font-black text-slate-900 uppercase tracking-wider">
-                    Product Details
-                  </th>
-                  <th className="px-6 py-4 text-left text-sm font-black text-slate-900 uppercase tracking-wider">
-                    Farmer & Location
-                  </th>
-                  <th className="px-6 py-4 text-left text-sm font-black text-slate-900 uppercase tracking-wider">
-                    Blockchain Info
-                  </th>
-                  <th className="px-6 py-4 text-left text-sm font-black text-slate-900 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-4 text-left text-sm font-black text-slate-900 uppercase tracking-wider">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y-2 divide-gray-100">
-                {recentProducts.map((product) => (
-                  <tr key={product.id} className="hover:bg-blue-50 transition-colors duration-200">
-                    <td className="px-6 py-5">
-                      <div>
-                        <div className="text-sm font-black text-slate-900">{product.name}</div>
-                        <div className="text-xs text-slate-900 font-mono font-black">{product.id}</div>
-                        <div className="text-sm text-slate-900 font-black">{product.type}</div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="space-y-2">
-                        <div className="flex items-center">
-                          <User className="w-4 h-4 text-blue-500 mr-2" />
-                          <span className="text-sm text-slate-900 font-black">{product.farmer}</span>
-                        </div>
-                        <div className="flex items-center">
-                          <MapPin className="w-4 h-4 text-green-500 mr-2" />
-                          <span className="text-sm text-slate-900 font-black max-w-48 truncate">{product.location}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <div className="space-y-2">
-                        <div className="flex items-center">
-                          <Shield className="w-4 h-4 text-emerald-500 mr-2" />
-                          <span className="text-sm text-emerald-900 font-black">VeChain Verified</span>
-                        </div>
-                        <div className="flex items-center">
-                          <Calendar className="w-4 h-4 text-purple-500 mr-2" />
-                          <span className="text-sm text-slate-900 font-black">
-                            {new Date(product.date).toLocaleDateString()}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-5">
-                      <span className={`inline-flex items-center px-3 py-2 text-sm font-bold rounded-full shadow-sm ${
-                        product.status === 'verified' 
-                          ? 'bg-emerald-100 text-emerald-800 border-2 border-emerald-200' 
-                          : 'bg-yellow-100 text-yellow-800 border-2 border-yellow-200'
-                      }`}>
-                        {product.status === 'verified' ? (
-                          <>
-                            <CheckCircle className="w-4 h-4 mr-1" />
-                            Verified
-                          </>
-                        ) : (
-                          <>
-                            <Activity className="w-4 h-4 mr-1" />
-                            Pending
-                          </>
-                        )}
-                      </span>
-                    </td>
-                    <td className="px-6 py-5 text-sm">
-                      <div className="flex space-x-2">
-                        <button
-                          onClick={() => viewProductDetails(product.id)}
-                          className="bg-blue-100 hover:bg-blue-200 text-blue-900 font-black py-2 px-4 rounded-lg transition-colors duration-200 border-2 border-blue-300 hover:border-blue-400 shadow-md hover:shadow-lg"
-                        >
-                          <Eye className="w-4 h-4 inline mr-1" />
-                          View Details
-                        </button>
-                        <Link
-                          to={`/verify?batch=${product.id}`}
-                          className="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-black py-2 px-4 rounded-lg transition-colors duration-200 border-2 border-emerald-300 hover:border-emerald-400 shadow-md hover:shadow-lg"
-                        >
-                          <Shield className="w-4 h-4 inline mr-1" />
-                          Verify
-                        </Link>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        </>
-        )}
-      </div>
-
-        {/* Product Details Modal - Proper Popup */}
-        {showProductModal && selectedProduct && (
-          <>
-            {/* Transparent Modal Backdrop */}
-            <div 
-              className="fixed inset-0 bg-black bg-opacity-20 backdrop-blur-sm z-[1000] transition-all duration-300"
-              onClick={() => setShowProductModal(false)}
-            ></div>
-            
-            {/* Modal Content */}
-            <div className="fixed inset-0 z-[1001] overflow-y-auto">
-              <div className="flex min-h-full items-center justify-center p-6">
-                <div className="relative bg-white rounded-3xl shadow-2xl border-4 border-blue-200 max-w-6xl w-full max-h-[90vh] overflow-hidden transform transition-all duration-300 scale-100 hover:scale-[1.01]">
-                  
-                  {/* Enhanced Modal Header with Close Button */}
-                  <div className="sticky top-0 bg-gradient-to-r from-blue-600 via-purple-600 to-blue-600 text-white p-6 z-10 shadow-xl">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-4">
-                        <div className="w-14 h-14 bg-white bg-opacity-25 rounded-xl flex items-center justify-center shadow-lg">
-                          <Package className="w-8 h-8 text-white" />
-                        </div>
-                        <div>
-                          <h2 className="text-3xl font-black text-white tracking-wide">Product Details</h2>
-                          <p className="text-blue-100 font-bold text-lg">Batch ID: {selectedProduct.batch_id}</p>
-                        </div>
-                      </div>
-                      <button 
-                        onClick={() => setShowProductModal(false)}
-                        className="bg-white bg-opacity-25 hover:bg-opacity-40 text-white rounded-full w-14 h-14 flex items-center justify-center transition-all duration-200 hover:scale-110 shadow-xl border-2 border-white border-opacity-20"
-                        title="Close Modal"
-                      >
-                        <span className="text-3xl font-bold">×</span>
-                      </button>
-                    </div>
+            <div className="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+              <div className="px-8 py-5 border-b border-gray-200 bg-gray-50">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-2xl font-black text-emerald-900">Products</h2>
+                  <div className="flex space-x-2">
+                    <Link to="/admin/products" className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-white border border-gray-300 hover:bg-gray-100 transition"><ExternalLink className="w-4 h-4 mr-1" /> Full Page</Link>
+                    <button onClick={handleExport} className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 transition"><Download className="w-4 h-4 mr-1" /> Export</button>
+                    <Link to="/verify" className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition"><Eye className="w-4 h-4 mr-1" /> Verify</Link>
                   </div>
-
-                  {/* Enhanced Modal Body - Scrollable Content */}
-                  <div className="p-8 overflow-y-auto max-h-[calc(90vh-140px)] bg-gradient-to-br from-gray-50 to-blue-50">
-                    <div className="grid lg:grid-cols-2 gap-8">
-                      
-                      {/* Enhanced Basic Information */}
-                      <div className="bg-white rounded-3xl p-8 border-4 border-blue-200 shadow-xl hover:shadow-2xl transition-all duration-300">
-                        <h3 className="text-2xl font-black text-slate-900 mb-6 flex items-center">
-                          <Package className="w-8 h-8 mr-3 text-blue-600" />
-                          Basic Information
-                        </h3>
-                        <div className="space-y-4">
-                          <div className="bg-blue-50 rounded-xl p-4 border-2 border-blue-200 hover:border-blue-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Product Name</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.product_name}</p>
-                          </div>
-                          <div className="bg-blue-50 rounded-xl p-4 border-2 border-blue-200 hover:border-blue-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Product Type</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.product_type}</p>
-                          </div>
-                          <div className="bg-blue-50 rounded-xl p-4 border-2 border-blue-200 hover:border-blue-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Weight</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.weight} kg</p>
-                          </div>
-                          <div className="bg-blue-50 rounded-xl p-4 border-2 border-blue-200 hover:border-blue-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Quality Grade</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.quality_grade}</p>
-                          </div>
-                          <div className="bg-blue-50 rounded-xl p-4 border-2 border-blue-200 hover:border-blue-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Price</label>
-                            <p className="text-slate-900 font-black text-lg">₹{selectedProduct.price}</p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Enhanced Farm Information */}
-                      <div className="bg-white rounded-3xl p-8 border-4 border-green-200 shadow-xl hover:shadow-2xl transition-all duration-300">
-                        <h3 className="text-2xl font-black text-slate-900 mb-6 flex items-center">
-                          <User className="w-8 h-8 mr-3 text-green-600" />
-                          Farm Information
-                        </h3>
-                        <div className="space-y-4">
-                          <div className="bg-green-50 rounded-xl p-4 border-2 border-green-200 hover:border-green-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Farmer Name</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.farmer_name}</p>
-                          </div>
-                          <div className="bg-green-50 rounded-xl p-4 border-2 border-green-200 hover:border-green-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Farm Name</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.farm_name || 'Not specified'}</p>
-                          </div>
-                          <div className="bg-green-50 rounded-xl p-4 border-2 border-green-200 hover:border-green-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Location</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.harvest_location}</p>
-                          </div>
-                          <div className="bg-green-50 rounded-xl p-4 border-2 border-green-200 hover:border-green-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Harvest Date</label>
-                            <p className="text-slate-900 font-black text-lg">{new Date(selectedProduct.harvest_date).toLocaleDateString()}</p>
-                          </div>
-                          <div className="bg-green-50 rounded-xl p-4 border-2 border-green-200 hover:border-green-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Harvesting Method</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.harvesting_method || 'Not specified'}</p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Enhanced Processing Information */}
-                      <div className="bg-white rounded-3xl p-8 border-4 border-purple-200 shadow-xl hover:shadow-2xl transition-all duration-300">
-                        <h3 className="text-2xl font-black text-slate-900 mb-6 flex items-center">
-                          <Activity className="w-8 h-8 mr-3 text-purple-600" />
-                          Processing Information
-                        </h3>
-                        <div className="space-y-4">
-                          <div className="bg-purple-50 rounded-xl p-4 border-2 border-purple-200 hover:border-purple-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Processing Facility</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.processing_facility || 'Not specified'}</p>
-                          </div>
-                          <div className="bg-purple-50 rounded-xl p-4 border-2 border-purple-200 hover:border-purple-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Processing Date</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.processing_date ? new Date(selectedProduct.processing_date).toLocaleDateString() : 'Not specified'}</p>
-                          </div>
-                          <div className="bg-purple-50 rounded-xl p-4 border-2 border-purple-200 hover:border-purple-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Expiry Date</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.expiry_date ? new Date(selectedProduct.expiry_date).toLocaleDateString() : 'Not specified'}</p>
-                          </div>
-                          <div className="bg-purple-50 rounded-xl p-4 border-2 border-purple-200 hover:border-purple-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Organic Certification</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.organic_cert || 'Not specified'}</p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Enhanced Blockchain Information */}
-                      <div className="bg-white rounded-3xl p-8 border-4 border-orange-200 shadow-xl hover:shadow-2xl transition-all duration-300">
-                        <h3 className="text-2xl font-black text-slate-900 mb-6 flex items-center">
-                          <Shield className="w-8 h-8 mr-3 text-orange-600" />
-                          Blockchain Information
-                        </h3>
-                        <div className="space-y-4">
-                          <div className="bg-orange-50 rounded-xl p-4 border-2 border-orange-200 hover:border-orange-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Blockchain Hash</label>
-                            <p className="font-mono text-sm text-slate-900 break-all font-black">{selectedProduct.blockchain_hash}</p>
-                          </div>
-                          <div className="bg-orange-50 rounded-xl p-4 border-2 border-orange-200 hover:border-orange-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Block Number</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.block_number}</p>
-                          </div>
-                          <div className="bg-orange-50 rounded-xl p-4 border-2 border-orange-200 hover:border-orange-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">VeChain Block ID</label>
-                            <p className="font-mono text-sm text-slate-900 break-all font-black">{selectedProduct.vechain_block_id}</p>
-                          </div>
-                          <div className="bg-orange-50 rounded-xl p-4 border-2 border-orange-200 hover:border-orange-400 transition-all duration-200">
-                            <label className="text-sm font-black text-slate-900 block mb-1">Gas Used</label>
-                            <p className="text-slate-900 font-black text-lg">{selectedProduct.gas_used}</p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Enhanced QR Code Section */}
-                    {selectedProduct.qr_code_url && (
-                      <div className="mt-8 bg-white rounded-3xl p-8 border-4 border-gray-200 shadow-xl hover:shadow-2xl transition-all duration-300">
-                        <h3 className="text-2xl font-black text-slate-900 mb-6 flex items-center">
-                          <Package className="w-8 h-8 mr-3 text-gray-800" />
-                          QR Code & Verification
-                        </h3>
-                        <div className="grid md:grid-cols-2 gap-8">
-                          <div className="flex justify-center">
-                            <div className="bg-gray-50 p-6 rounded-2xl border-4 border-gray-300 shadow-xl hover:shadow-2xl transition-all duration-300">
-                              <img 
-                                src={selectedProduct.qr_code_url.startsWith('http') ? selectedProduct.qr_code_url : `http://localhost:8005${selectedProduct.qr_code_url}`}
-                                alt="Product QR Code"
-                                className="w-40 h-40 object-contain"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                  const nextElement = e.currentTarget.nextElementSibling as HTMLElement;
-                                  if (nextElement) {
-                                    nextElement.style.display = 'block';
-                                  }
-                                }}
-                              />
-                              <div className="w-40 h-40 bg-gray-200 rounded-2xl flex items-center justify-center text-slate-900 text-sm hidden border-2 border-gray-300 font-black">
-                                QR Code Not Available
-                              </div>
-                            </div>
-                          </div>
-                          <div className="space-y-4">
-                            <div className="bg-gray-50 rounded-xl p-4 border-2 border-gray-200 hover:border-gray-400 transition-all duration-200">
-                              <label className="text-sm font-black text-slate-900 block mb-2">Verification Status</label>
-                              <div className="inline-flex items-center px-4 py-2 rounded-full text-lg font-black bg-emerald-100 text-slate-900 border-2 border-emerald-300 shadow-lg">
-                                <CheckCircle className="w-6 h-6 mr-2" />
-                                Blockchain Verified
-                              </div>
-                            </div>
-                            <div className="bg-gray-50 rounded-xl p-4 border-2 border-gray-200 hover:border-gray-400 transition-all duration-200">
-                              <label className="text-sm font-black text-slate-900 block mb-1">QR Content</label>
-                              <p className="text-sm text-slate-900 break-all font-mono font-black">{selectedProduct.qr_content || selectedProduct.batch_id}</p>
-                            </div>
-                            {selectedProduct.qr_signature && (
-                              <div className="bg-gray-50 rounded-xl p-4 border-2 border-gray-200 hover:border-gray-400 transition-all duration-200">
-                                <label className="text-sm font-black text-slate-900 block mb-1">Digital Signature</label>
-                                <p className="font-mono text-sm text-slate-900 break-all font-black">{selectedProduct.qr_signature}</p>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Enhanced Action Buttons */}
-                    <div className="mt-8 bg-white rounded-3xl p-8 border-4 border-blue-200 shadow-xl hover:shadow-2xl transition-all duration-300">
-                      <h3 className="text-2xl font-black text-slate-900 mb-6 flex items-center">
-                        <Activity className="w-8 h-8 mr-3 text-blue-600" />
-                        Quick Actions
-                      </h3>
-                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                        <Link
-                          to={`/verify?batch=${selectedProduct.batch_id}`}
-                          className="btn btn-primary flex items-center justify-center space-x-2 py-4 font-black text-lg rounded-xl border-2 border-blue-400 hover:border-blue-600 shadow-lg hover:shadow-xl transition-all duration-200"
-                          onClick={() => setShowProductModal(false)}
-                        >
-                          <Shield className="w-6 h-6" />
-                          <span>Verify</span>
-                        </Link>
-                        <a
-                          href={`https://explore-testnet.vechain.org/transactions/${selectedProduct.blockchain_hash}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn btn-secondary flex items-center justify-center space-x-2 py-3 font-bold text-sm"
-                        >
-                          <ExternalLink className="w-4 h-4" />
-                          <span>Transaction</span>
-                        </a>
-                        {selectedProduct.vechain_block_id && (
-                          <a
-                            href={`https://explore-testnet.vechain.org/blocks/${selectedProduct.vechain_block_id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn btn-secondary flex items-center justify-center space-x-2 py-3 font-bold text-sm"
-                          >
-                            <Package className="w-4 h-4" />
-                            <span>Block</span>
-                          </a>
-                        )}
-                        <button
-                          onClick={() => setShowProductModal(false)}
-                          className="btn btn-outline flex items-center justify-center space-x-2 py-3 font-bold text-sm"
-                        >
-                          <ArrowLeft className="w-4 h-4" />
-                          <span>Close</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-emerald-50">
+                    <tr>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Product</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Batch</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Type</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Weight</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Price</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Grade</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Farmer</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Location</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Harvest</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Status</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white divide-y divide-emerald-100">
+                    {paginatedProducts.map(p => {
+                      const status: 'verified' | 'pending' = p.blockchain_hash ? 'verified' : 'pending';
+                      return (
+                        <tr key={p.batch_id} className="transition-colors hover:bg-amber-50 focus-within:bg-amber-50">
+                          <td className="px-6 py-4 text-sm font-semibold text-amber-900">{p.product_name}</td>
+                          <td className="px-6 py-4 text-xs font-mono text-amber-800 font-semibold">{p.batch_id}</td>
+                          <td className="px-6 py-4 text-sm text-slate-900 font-black">{p.product_type}</td>
+                          <td className="px-6 py-4 text-sm text-slate-900 font-black">{p.weight} kg</td>
+                          <td className="px-6 py-4 text-sm text-slate-900 font-black">₹{p.price}</td>
+                          <td className="px-6 py-4 text-sm text-slate-900 font-black">{p.quality_grade}</td>
+                          <td className="px-6 py-4 text-sm text-slate-900 font-black">{p.farmer_name}</td>
+                          <td className="px-6 py-4 text-sm text-slate-900 font-black truncate max-w-[220px]">{p.harvest_location}</td>
+                          <td className="px-6 py-4 text-sm text-slate-900 font-black">{new Date(p.harvest_date).toLocaleDateString()}</td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center px-3 py-1.5 text-xs font-bold rounded-full border ${status === 'verified' ? 'bg-emerald-100 text-emerald-800 border-emerald-200' : 'bg-yellow-100 text-yellow-800 border-yellow-200'}`}>
+                              {status === 'verified' ? (<><CheckCircle className="w-3 h-3 mr-1" /> Verified</>) : (<><Activity className="w-3 h-3 mr-1" /> Pending</>)}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 text-sm">
+                                    <div className="flex flex-wrap gap-2">
+                                      <button onClick={() => viewProductDetails(p.batch_id)} className="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 transition"><Eye className="w-4 h-4 inline mr-1" />Details</button>
+                                      <Link to={`/verify?batch=${p.batch_id}`} className="inline-flex items-center px-3 py-1.5 rounded-md text-sm font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"><Shield className="w-4 h-4 inline mr-1" />Verify</Link>
+                                    </div>
+                                  </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center justify-between px-6 py-4 border-t border-gray-200 bg-white">
+                <div className="text-sm text-emerald-900/70">Page {currentPage} of {totalPages} • {filteredProductsFull.length} items</div>
+                <div className="flex items-center gap-2">
+                  <button disabled={currentPage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className="px-3 py-1.5 rounded-lg border border-emerald-300 text-emerald-800 disabled:opacity-40">Prev</button>
+                  <button disabled={currentPage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))} className="px-3 py-1.5 rounded-lg border border-emerald-300 text-emerald-800 disabled:opacity-40">Next</button>
                 </div>
               </div>
             </div>
           </>
         )}
+      </div>
+      {/* Compact Product Modal */}
+      {showProductModal && selectedProduct && (
+        <>
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[10000]" onClick={() => setShowProductModal(false)} />
+          <div className="fixed inset-0 z-[10001] flex items-center justify-center p-3 md:p-5">
+            <div className="relative bg-white rounded-xl shadow-xl border border-gray-200 max-w-2xl w-full max-h-[80vh] grid grid-rows-[auto,1fr] overflow-hidden">
+              <div className="bg-white border-b border-gray-200 px-5 py-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 bg-gray-100 rounded-md flex items-center justify-center border border-gray-200"><Package className="w-6 h-6 text-gray-600" /></div>
+                    <div className="leading-tight">
+                      <h2 className="text-lg md:text-xl font-semibold text-gray-900">Product Details</h2>
+                      <p className="text-xs md:text-sm text-gray-500 font-medium">Batch: {selectedProduct.batch_id}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => setShowProductModal(false)} className="text-gray-500 hover:text-gray-700 rounded-md w-9 h-9 flex items-center justify-center transition" title="Close"><span className="text-xl leading-none font-semibold">×</span></button>
+                </div>
+              </div>
+              <div className="p-5 overflow-y-auto bg-white">
+                <div className="mb-4">
+                  <span className={`inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-full border ${selectedProduct.blockchain_hash ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-yellow-50 text-yellow-700 border-yellow-200'}`}>
+                    {selectedProduct.blockchain_hash ? (<><CheckCircle className="w-3 h-3 mr-1" />Verified</>) : (<><Activity className="w-3 h-3 mr-1" />Pending</>)}
+                  </span>
+                </div>
+                <div className="grid md:grid-cols-2 gap-3 md:gap-4">
+                  <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                    <h3 className="font-semibold text-gray-900 mb-2 flex items-center text-sm"><Package className="w-4 h-4 mr-2 text-blue-600" /> Product</h3>
+                    <div className="space-y-1 text-sm text-gray-700">
+                      <div><span className="text-slate-600">Name:</span> {selectedProduct.product_name}</div>
+                      <div><span className="text-slate-600">Type:</span> {selectedProduct.product_type}</div>
+                      <div><span className="text-slate-600">Batch:</span> <span className="font-mono text-xs">{selectedProduct.batch_id}</span></div>
+                      <div><span className="text-slate-600">Weight:</span> {selectedProduct.weight} kg</div>
+                      <div><span className="text-slate-600">Price:</span> ₹{selectedProduct.price}</div>
+                    </div>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                    <h3 className="font-semibold text-gray-900 mb-2 flex items-center text-sm"><User className="w-4 h-4 mr-2 text-emerald-600" /> Farm</h3>
+                    <div className="space-y-1 text-sm text-gray-700">
+                      <div><span className="text-slate-600">Farmer:</span> {selectedProduct.farmer_name}</div>
+                      <div><span className="text-slate-600">Farm:</span> {selectedProduct.farm_name || '—'}</div>
+                      <div className="truncate"><span className="text-slate-600">Location:</span> {selectedProduct.harvest_location}</div>
+                      <div><span className="text-slate-600">Harvest:</span> {new Date(selectedProduct.harvest_date).toLocaleDateString()}</div>
+                    </div>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-4 border border-gray-200 md:col-span-2">
+                    <h3 className="font-semibold text-gray-900 mb-2 flex items-center text-sm"><Shield className="w-4 h-4 mr-2 text-orange-600" /> Blockchain</h3>
+                    <div className="space-y-1 text-sm text-gray-700">
+                      <div className="truncate"><span className="text-slate-600">Tx Hash:</span> <span className="font-mono text-[11px]">{selectedProduct.blockchain_hash || '—'}</span></div>
+                      <div className="truncate"><span className="text-slate-600">Block ID:</span> <span className="font-mono text-[11px]">{selectedProduct.vechain_block_id || '—'}</span></div>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <Link to={`/verify?batch=${selectedProduct.batch_id}`} className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => setShowProductModal(false)}><Shield className="w-4 h-4 mr-1" />Verify</Link>
+                  <a href={`https://explore-testnet.vechain.org/transactions/${selectedProduct.blockchain_hash}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700"><ExternalLink className="w-4 h-4 mr-1" />Tx</a>
+                  {selectedProduct.vechain_block_id && <a href={`https://explore-testnet.vechain.org/blocks/${selectedProduct.vechain_block_id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700"><Package className="w-4 h-4 mr-1" />Block</a>}
+                  <button onClick={() => setShowProductModal(false)} className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-gray-100 text-gray-700 hover:bg-gray-200"><ArrowLeft className="w-4 h-4 mr-1" />Close</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

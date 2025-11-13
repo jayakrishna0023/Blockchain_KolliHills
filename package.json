@@ -6,13 +6,14 @@
   "main": "blockchain-server.js",
   "scripts": {
     "start": "node blockchain-server.js",
-    "dev": "vite --port 3000",
+    "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "backend": "cd backend && python main_simple.py",
-    "start-all": "concurrently \"npm run backend\" \"npm run dev\""
+    "backend": "python main.py",
+    "dev:all": "concurrently \"npm run backend\" \"npm run dev\""
   },
   "dependencies": {
+    "@types/leaflet": "^1.9.21",
     "@types/react": "^19.1.12",
     "@types/react-dom": "^19.1.9",
     "@vechain/connex-driver": "^2.2.1",
@@ -21,11 +22,15 @@
     "chalk": "^5.6.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
+    "framer-motion": "^12.23.24",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.542.0",
     "qrcode": "^1.5.4",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-hot-toast": "^2.6.0",
+    "react-leaflet": "^5.0.0",
+    "react-phone-number-input": "^3.4.13",
     "react-qr-reader": "^3.0.0-beta-1",
     "react-router-dom": "^7.8.2",
     "thor-devkit": "^2.1.1"

@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse, RedirectResponse
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from datetime import datetime, timedelta
 import hashlib
 import uuid
@@ -28,6 +28,14 @@ load_dotenv()
 # Import services
 from vechain_service import VeChainBlockchainService, blockchain_service, register_product, verify_product, get_account_balance
 from supabase_service import SupabaseService, init_supabase_service, get_supabase_service
+from auth_service import AuthService, init_auth_service, get_auth_service
+from yields_api_endpoints import yields_router
+from fastapi import Body
+from fastapi import UploadFile, File, Form
+import urllib.request
+import urllib.error
+import ssl
+import os
 
 # Helper function for datetime parsing
 def parse_datetime_flexible(date_string: str) -> datetime:
@@ -90,7 +98,31 @@ if not SUPABASE_URL or not SUPABASE_KEY:
 # Initialize Supabase service
 supabase_service = init_supabase_service(SUPABASE_URL, SUPABASE_KEY)
 
-# Pydantic Models
+# Initialize Auth service
+auth_service = init_auth_service(supabase_service.supabase)
+
+# Pydantic Models - Authentication
+class UserRegister(BaseModel):
+    email: str
+    password: str
+    full_name: str
+    role: str = "consumer"  # consumer, farmer, admin, distributor
+    phone: Optional[str] = None
+    location: Optional[str] = None
+
+class UserLogin(BaseModel):
+    email: str
+    password: str
+
+class FarmerProfileCreate(BaseModel):
+    farm_name: str
+    farm_location: str
+    tribal_community: Optional[str] = None
+    farm_size_acres: Optional[float] = None
+    organic_certified: bool = False
+    specialization: Optional[List[str]] = None
+
+# Pydantic Models - Products
 class ProductCreate(BaseModel):
     product_name: str
     product_type: str
@@ -297,6 +329,105 @@ async def get_supabase():
     return get_supabase_service()
 
 # API Routes
+
+# Include modular routers
+app.include_router(yields_router)
+
+# ==================== Authentication Endpoints ====================
+
+@app.post("/api/auth/register")
+async def register_user(user_data: UserRegister):
+    """Register a new user"""
+    try:
+        result = await auth_service.register_user(
+            email=user_data.email,
+            password=user_data.password,
+            full_name=user_data.full_name,
+            role=user_data.role,
+            phone=user_data.phone,
+            location=user_data.location
+        )
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/api/auth/login")
+async def login_user(credentials: UserLogin):
+    """Login user and create session"""
+    try:
+        result = await auth_service.login(
+            email=credentials.email,
+            password=credentials.password
+        )
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=401, detail=str(e))
+
+@app.post("/api/auth/logout")
+async def logout_user(token: str):
+    """Logout user and delete session"""
+    try:
+        success = await auth_service.logout(token)
+        return {"success": success, "message": "Logged out successfully"}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/api/auth/verify")
+async def verify_token(token: str):
+    """Verify session token"""
+    try:
+        user_data = await auth_service.verify_token(token)
+        if not user_data:
+            raise HTTPException(status_code=401, detail="Invalid or expired token")
+        return user_data
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/api/auth/farmer-profile")
+async def create_farmer_profile(token: str, profile_data: FarmerProfileCreate):
+    """Create farmer profile (requires authentication)"""
+    try:
+        # Verify token first
+        user_data = await auth_service.verify_token(token)
+        if not user_data:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        
+        user_id = user_data["user"]["id"]
+        
+        # Create farmer profile
+        profile = await auth_service.create_farmer_profile(
+            user_id=user_id,
+            farm_name=profile_data.farm_name,
+            farm_location=profile_data.farm_location,
+            tribal_community=profile_data.tribal_community,
+            farm_size_acres=profile_data.farm_size_acres,
+            organic_certified=profile_data.organic_certified,
+            specialization=profile_data.specialization
+        )
+        
+        return {"success": True, "profile": profile}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/api/users/profile")
+async def get_user_profile(token: str):
+    """Get user profile by token"""
+    try:
+        user_data = await auth_service.verify_token(token)
+        if not user_data:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        return user_data
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+# ==================== Product Endpoints ====================
+
 @app.get("/health")
 async def health_check():
     """Health check with Supabase status"""
@@ -690,6 +821,317 @@ async def get_verification_info():
         "blockchain_network": "VeChain TestNet",
         "storage": "Supabase Cloud"
     }
+
+# ==================== Farmer Profiles & Reviews (lightweight) ====================
+
+class FarmerProfilePublic(BaseModel):
+    farmer_id: str
+    full_name: str
+    bio: Optional[str] = None
+    years_experience: Optional[int] = None
+    certifications: Optional[List[str]] = None
+    farm_latitude: Optional[float] = None
+    farm_longitude: Optional[float] = None
+    elevation_m: Optional[int] = None
+    average_rating: Optional[float] = None
+    total_reviews: Optional[int] = None
+
+class FarmerReviewCreate(BaseModel):
+    farmer_id: str
+    product_batch_id: Optional[str] = None
+    rating: int
+    title: Optional[str] = None
+    review_text: str
+
+class FarmerReview(FarmerReviewCreate):
+    id: str
+    reviewer_role: Optional[str] = None
+    created_at: datetime
+
+class FarmerHistoryPayload(BaseModel):
+    biography: Optional[str] = None
+    region: Optional[str] = None
+    since: Optional[int] = None
+    land: Optional[Dict[str, Any]] = None
+    previous_yields: Optional[List[Dict[str, Any]]] = None
+    inputs_used: Optional[List[Dict[str, Any]]] = None
+    weather_logs: Optional[List[Dict[str, Any]]] = None
+    timeline: Optional[List[Dict[str, Any]]] = None
+
+class BlogPostBase(BaseModel):
+    title: Optional[str] = None
+    content: Optional[str] = None
+    is_public: Optional[bool] = True
+    crop_name: Optional[str] = None
+    yield_amount_kg: Optional[float] = None
+    yield_month: Optional[str] = None
+    harvest_date: Optional[str] = None
+    land_parcel_id: Optional[str] = None
+    land_coordinates: Optional[str] = None
+    elevation_m: Optional[int] = None
+    soil_type: Optional[str] = None
+    microclimate: Optional[str] = None
+    processing_method: Optional[str] = None
+    processing_facility: Optional[str] = None
+    processing_date: Optional[str] = None
+    processing_duration_days: Optional[int] = None
+    storage_location: Optional[str] = None
+    storage_conditions: Optional[str] = None
+    storage_temperature: Optional[str] = None
+    storage_duration_days: Optional[int] = None
+    quality_grade: Optional[str] = None
+    moisture_content: Optional[float] = None
+    quality_notes: Optional[str] = None
+    photos_urls: Optional[List[str]] = None
+    tags: Optional[List[str]] = None
+
+class BlogPostCreate(BlogPostBase):
+    pass
+
+class BlogPostUpdate(BlogPostBase):
+    pass
+
+# In-memory store (placeholder until Supabase tables are added)
+FARMER_PROFILES: Dict[str, Dict[str, Any]] = {}
+FARMER_REVIEWS: List[Dict[str, Any]] = []
+
+@app.get("/api/farmers/{farmer_id}", response_model=FarmerProfilePublic)
+async def get_farmer_profile_public(farmer_id: str):
+    """Return a public farmer profile. Placeholder backed by memory for now."""
+    # Try in-memory first
+    profile = FARMER_PROFILES.get(farmer_id)
+    if profile:
+        # augment review stats
+        reviews = [r for r in FARMER_REVIEWS if r.get("farmer_id") == farmer_id]
+        avg = round(sum(r["rating"] for r in reviews) / len(reviews), 1) if reviews else 0.0
+        return FarmerProfilePublic(
+            average_rating=avg or None,
+            total_reviews=len(reviews) or None,
+            **profile
+        )
+
+    # Derive minimal profile from id when not available
+    name_slug = farmer_id.split(":")[-1]
+    name_parts = name_slug.replace("-", " ").title()
+    derived = {
+        "farmer_id": farmer_id,
+        "full_name": name_parts or "Farmer",
+        "bio": "Sustainable hillside producer practicing low-chemical, soil-friendly agriculture.",
+        "years_experience": 8,
+        "certifications": ["PGS Organic"],
+        "farm_latitude": 10.2833,
+        "farm_longitude": 78.2833,
+        "elevation_m": 1100,
+    }
+    FARMER_PROFILES[farmer_id] = derived
+    return FarmerProfilePublic(**derived)
+
+@app.get("/api/farmers/{farmer_id}/reviews", response_model=List[FarmerReview])
+async def get_farmer_reviews(farmer_id: str):
+    """List reviews for a farmer (public)."""
+    reviews = [r for r in FARMER_REVIEWS if r.get("farmer_id") == farmer_id]
+    # Most recent first
+    return sorted(reviews, key=lambda r: r["created_at"], reverse=True)
+
+@app.post("/api/reviews", response_model=FarmerReview)
+async def create_farmer_review(review: FarmerReviewCreate):
+    """Create a review entry (no auth for now - placeholder)."""
+    new_review = {
+        **review.dict(),
+        "id": str(uuid.uuid4()),
+        "reviewer_role": "consumer",
+        "created_at": datetime.utcnow()
+    }
+    FARMER_REVIEWS.append(new_review)
+    return FarmerReview(**new_review)
+
+# ==================== Farmer History Persistence Endpoints ====================
+
+@app.get("/api/farmers/{farmer_id}/history")
+async def get_farmer_history(farmer_id: str):
+    """Fetch extended farmer history from persistence (fallback none)."""
+    history = await supabase_service.get_farmer_history(farmer_id)
+    if not history:
+        return {"farmer_id": farmer_id, "history": None}
+    return {"farmer_id": farmer_id, "history": history}
+
+@app.put("/api/farmers/{farmer_id}/history")
+async def upsert_history(farmer_id: str, payload: FarmerHistoryPayload):
+    """Create or update full farmer history record."""
+    try:
+        history_dict = {k: v for k, v in payload.dict().items() if v is not None}
+        result = await supabase_service.upsert_farmer_history(farmer_id, history_dict)
+        return {"success": True, "history": result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to upsert history: {e}")
+
+@app.post("/api/farmers/{farmer_id}/history/timeline")
+async def append_timeline_event(farmer_id: str, event: Dict[str, Any] = Body(...)):
+    """Append a single timeline event (expects date,event,details)."""
+    required = {"date", "event"}
+    if not required.issubset(event.keys()):
+        raise HTTPException(status_code=400, detail="Timeline event must include date and event fields")
+    try:
+        result = await supabase_service.append_farmer_timeline_event(farmer_id, event)
+        return {"success": True, "history": result}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to append timeline event: {e}")
+
+# ==================== Farmer Blog Posts Endpoints ====================
+
+@app.get("/api/farmers/{farmer_id}/blog")
+async def get_farmer_blog_posts(farmer_id: str, public_only: bool = False):
+    try:
+        posts = await supabase_service.get_farmer_blog_posts(farmer_id, public_only)
+        return posts
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch blog posts: {e}")
+
+@app.get("/api/blog/public")
+async def list_public_blog_posts(limit: int = 50):
+    try:
+        posts = await supabase_service.list_public_blog_posts(limit)
+        return posts
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to list public blog posts: {e}")
+
+@app.post("/api/farmers/{farmer_id}/blog")
+async def create_blog_post(farmer_id: str, post: BlogPostCreate):
+    try:
+        payload = post.dict()
+        # parse dates
+        if payload.get('harvest_date'):
+            try:
+                payload['harvest_date'] = parse_datetime_flexible(payload['harvest_date']).isoformat()
+            except Exception:
+                payload.pop('harvest_date', None)
+        if payload.get('processing_date'):
+            try:
+                payload['processing_date'] = parse_datetime_flexible(payload['processing_date']).isoformat()
+            except Exception:
+                payload.pop('processing_date', None)
+        payload['farmer_id'] = farmer_id
+        created = await supabase_service.create_farmer_blog_post(payload)
+        return created
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create blog post: {e}")
+
+@app.put("/api/farmers/{farmer_id}/blog/{post_id}")
+async def update_blog_post(farmer_id: str, post_id: str, updates: BlogPostUpdate):
+    try:
+        payload = {k: v for k, v in updates.dict().items() if v is not None}
+        if payload.get('harvest_date'):
+            try:
+                payload['harvest_date'] = parse_datetime_flexible(payload['harvest_date']).isoformat()
+            except Exception:
+                payload.pop('harvest_date', None)
+        if payload.get('processing_date'):
+            try:
+                payload['processing_date'] = parse_datetime_flexible(payload['processing_date']).isoformat()
+            except Exception:
+                payload.pop('processing_date', None)
+        updated = await supabase_service.update_farmer_blog_post(farmer_id, post_id, payload)
+        return updated
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update blog post: {e}")
+
+@app.delete("/api/farmers/{farmer_id}/blog/{post_id}")
+async def delete_blog_post(farmer_id: str, post_id: str):
+    try:
+        ok = await supabase_service.delete_farmer_blog_post(farmer_id, post_id)
+        return {"success": ok}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to delete blog post: {e}")
+
+# Basic media upload via multipart/form-data (optional)
+@app.post("/api/farmers/{farmer_id}/blog/{post_id}/media")
+async def upload_blog_media(farmer_id: str, post_id: str, file: UploadFile = File(...)):
+    try:
+        bytes_data = await file.read()
+        url = await supabase_service.upload_blog_media(farmer_id, bytes_data, file.filename, file.content_type or 'application/octet-stream')
+        if not url:
+            raise HTTPException(status_code=500, detail="Upload failed")
+        # Return URL; client decides to set as cover or add to gallery
+        return {"url": url}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to upload media: {e}")
+
+# ==================== AI: Parse Blog Text to Structured Data ====================
+
+def _groq_chat_completion(prompt: str, model: str) -> str:
+    """Call Groq Chat Completions API using urllib to avoid extra deps."""
+    api_key = os.getenv("GROQ_API_KEY")
+    if not api_key:
+        raise RuntimeError("GROQ_API_KEY not set in environment")
+
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    body = json.dumps({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "You are a data extraction assistant for farmer harvest blogs. Return strict JSON only."},
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.2,
+    }).encode("utf-8")
+
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    # Create SSL context
+    ctx = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=30) as resp:
+            resp_data = resp.read().decode("utf-8")
+            data = json.loads(resp_data)
+            content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+            return content
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Groq API error: {e.read().decode('utf-8', 'ignore')}")
+    except Exception as e:
+        raise RuntimeError(str(e))
+
+@app.post("/api/ai/blog/parse")
+async def ai_parse_blog(text: Dict[str, str]):
+    """Extract structured blog data from free text using Groq LLM. Expects { text }.
+    Returns a JSON object matching BlogPost fields including land_details, irrigation_events, processing_steps.
+    """
+    try:
+        raw = text.get("text", "") if isinstance(text, dict) else ""
+        if not raw:
+            raise HTTPException(status_code=400, detail="Missing text")
+        model = os.getenv("GROQ_MODEL", "llama-3.1-70b-versatile")
+        instruction = (
+            "Extract fields as JSON with keys: title, content, crop_name, yield_amount_kg, yield_month, "
+            "harvest_date, land_parcel_id, land_coordinates, elevation_m, soil_type, microclimate, "
+            "processing_method, processing_facility, processing_date, processing_duration_days, storage_location, "
+            "storage_conditions, storage_temperature, storage_duration_days, quality_grade, moisture_content, quality_notes, tags, "
+            "land_details (object: soil_depth_cm, slope, drainage, soil_ph, soil_moisture_pct), "
+            "irrigation_events (array of {date, method, volume_liters, notes}), "
+            "processing_steps (array of {step, date, details, duration_hours}). "
+            "Missing values should be null. Return ONLY JSON."
+        )
+        content = _groq_chat_completion(f"{instruction}\n\nText:\n{raw}", model)
+        # Try parse JSON
+        parsed = None
+        try:
+            parsed = json.loads(content)
+        except Exception:
+            # Try to locate JSON substring
+            start = content.find('{')
+            end = content.rfind('}')
+            if start != -1 and end != -1 and end > start:
+                parsed = json.loads(content[start:end+1])
+        if not parsed:
+            raise HTTPException(status_code=500, detail="AI did not return JSON")
+        return {"data": parsed}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI parse failed: {e}")
 
 # Run the server
 if __name__ == "__main__":

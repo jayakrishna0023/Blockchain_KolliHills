@@ -53,12 +53,22 @@ const FarmerDataEditorPage: React.FC = () => {
   const loadRecord = async (farmerId: string, recordId: string) => {
     setLoading(true);
     try {
+      console.log('Loading record:', { farmerId, recordId });
       const data = await farmerDataAPI.getById(farmerId, recordId);
+      console.log('Loaded data:', data);
+      if (!data) {
+        throw new Error('No data returned from API');
+      }
       setForm({ ...defaultForm, ...data });
-    } catch (e) {
-      console.error(e);
-      toast.error('Failed to load record');
-    } finally { setLoading(false); }
+      toast.success('Record loaded');
+    } catch (e: any) {
+      console.error('Load error:', e);
+      toast.error(e?.message || 'Failed to load record');
+      // Navigate back on error
+      setTimeout(() => navigate('/farmer-data'), 2000);
+    } finally { 
+      setLoading(false); 
+    }
   };
 
   const stableId = useMemo(() => (currentUser?.farmer_id || currentUser?.id || currentUser?.email), [currentUser]);
@@ -159,16 +169,6 @@ const FarmerDataEditorPage: React.FC = () => {
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-green-50">
       <SiteHeader />
       <main className="max-w-5xl mx-auto px-6 py-8">
-        {/* Connectivity warning banner if backend unreachable (local fallback active) */}
-        {(() => {
-          let offline = false;
-          try { offline = !!localStorage.getItem('fd_offline'); } catch {}
-          return offline ? (
-            <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-semibold">
-              Backend not reachable. Working in offline mode. Your data is saved locally and will sync when backend is available.
-            </div>
-          ) : null;
-        })()}
         <div className="flex items-center justify-between mb-6">
           <Link to="/farmer-data" className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 transition-colors">
             <ArrowLeft className="w-4 h-4" />

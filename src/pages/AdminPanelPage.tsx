@@ -14,7 +14,8 @@ import {
   ExternalLink
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { systemAPI } from '../services/api-simple';
+import { systemAPI, productAPI } from '../services/api-simple';
+import { apiCache } from '../services/apiCache';
 import { authService, User as AuthUser } from '../services/auth';
 import SiteHeader from '../components/SiteHeader';
 
@@ -98,36 +99,37 @@ export default function AdminPanelPage() {
   useEffect(() => {
     const user = authService.getCurrentUser();
     setCurrentUser(user);
-    loadDashboardData(user);
+    // Concurrent load: products + system stats
     (async () => {
-      try { const s = await systemAPI.getStats(); setSystemStats(s as any); } catch { toast.error('Blockchain stats unavailable'); }
+      setLoading(true);
+      try {
+        const [products, statsResp] = await Promise.all([
+          apiCache.get('products:v1', () => productAPI.getAll()),
+          systemAPI.getStats().catch(() => null),
+        ]);
+
+        let list = products as Product[];
+        if (user?.role === 'farmer') list = list.filter(p => p.farmer_name === user.full_name);
+        const uniqueFarmers = new Set(list.map(p => p.farmer_name)).size;
+        const organicCount = list.filter(p => (p.organic_cert || '').includes('Organic')).length;
+        setStats({ totalProducts: list.length, totalFarmers: uniqueFarmers, verifications: list.length * 2, organicProducts: organicCount });
+        setAllProducts(list);
+        if (statsResp) setSystemStats(statsResp as any);
+      } catch (e) {
+        console.error(e);
+        toast.error('Failed to load dashboard data');
+        setStats({ totalProducts: 1247, totalFarmers: 89, verifications: 3456, organicProducts: 892 });
+      } finally {
+        setLoading(false);
+        // Signal route progress bar to finish
+        try { window.dispatchEvent(new Event('page:ready')); } catch {}
+      }
     })();
   }, []);
 
-  const loadDashboardData = async (user: AuthUser | null) => {
-    try {
-      const response = await fetch('http://localhost:8005/api/products');
-      if (!response.ok) throw new Error('Failed to fetch products');
-      let products: Product[] = await response.json();
-      if (user?.role === 'farmer') products = products.filter(p => p.farmer_name === user.full_name);
-      const uniqueFarmers = new Set(products.map(p => p.farmer_name)).size;
-      const organicCount = products.filter(p => p.organic_cert.includes('Organic')).length;
-      setStats({ totalProducts: products.length, totalFarmers: uniqueFarmers, verifications: products.length * 2, organicProducts: organicCount });
-      setAllProducts(products);
-      setLoading(false);
-    } catch (e) {
-      console.error(e);
-      toast.error('Failed to load dashboard data');
-      setStats({ totalProducts: 1247, totalFarmers: 89, verifications: 3456, organicProducts: 892 });
-      setLoading(false);
-    }
-  };
-
   const viewProductDetails = async (batchId: string) => {
     try {
-      const response = await fetch('http://localhost:8005/api/products');
-      if (!response.ok) throw new Error('Failed to fetch product details');
-      const products: Product[] = await response.json();
+      const products = await apiCache.get('products:v1', () => productAPI.getAll()) as Product[];
       const product = products.find(p => p.batch_id === batchId);
       if (product) {
         setSelectedProduct(product);
@@ -141,20 +143,31 @@ export default function AdminPanelPage() {
     } catch (e) { console.error(e); toast.error('Failed to load product details'); }
   };
 
-  const StatCard = ({ icon: Icon, title, value, color, subtitle }: { icon: any; title: string; value: number; color: string; subtitle?: string; }) => (
-    <div className="bg-white rounded-2xl p-6 shadow-xl border-2 border-gray-100">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-slate-900 text-sm font-black uppercase tracking-wide">{title}</p>
-          <p className="text-3xl font-black text-slate-900 mt-2">{value.toLocaleString()}</p>
-          {subtitle && <p className="text-slate-900 text-sm font-black mt-1">{subtitle}</p>}
-        </div>
-        <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg ${color}`}>
-          <Icon className="w-7 h-7 text-white" />
+  const StatCard = ({ icon: Icon, title, value, color, subtitle }: { icon: any; title: string; value: number; color: string; subtitle?: string; }) => {
+    // Map background colors to appropriate icon colors for visibility
+    const iconColorMap: Record<string, string> = {
+      'bg-blue-600': 'text-blue-600',
+      'bg-emerald-600': 'text-emerald-600',
+      'bg-indigo-600': 'text-indigo-600',
+      'bg-green-600': 'text-green-600'
+    };
+    const iconColor = iconColorMap[color] || 'text-gray-600';
+    
+    return (
+      <div className="bg-white rounded-2xl p-6 shadow-xl border-2 border-gray-100 w-full">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex-1 min-w-0">
+            <p className="text-slate-900 text-sm font-black uppercase tracking-wide">{title}</p>
+            <p className="text-3xl font-black text-slate-900 mt-2">{value.toLocaleString()}</p>
+            {subtitle && <p className="text-slate-900 text-sm font-black mt-1">{subtitle}</p>}
+          </div>
+          <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-gray-50 border-2 border-gray-200 flex-shrink-0">
+            <Icon className={`w-7 h-7 ${iconColor}`} />
+          </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  }
 
   const uniqueTypes = Array.from(new Set(allProducts.map(p => p.product_type)));
   // Aggregate by farmer (prefer farmer_id if present in data)
@@ -214,10 +227,10 @@ export default function AdminPanelPage() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8 w-full">
               <StatCard icon={Package} title="Total Products" value={stats.totalProducts} color="bg-blue-600" subtitle="Registered" />
               <StatCard icon={Users} title="Active Farmers" value={stats.totalFarmers} color="bg-emerald-600" subtitle="Contributors" />
-              <StatCard icon={Shield} title="Verifications" value={stats.verifications} color="bg-indigo-600" subtitle="Checks" />
+             <StatCard icon={Shield} title="Verifications" value={stats.verifications} color="bg-indigo-600" subtitle="Checks" />
               <StatCard icon={Leaf} title="Organic Products" value={stats.organicProducts} color="bg-green-600" subtitle="Certified" />
             </div>
             {systemStats && (
@@ -242,11 +255,11 @@ export default function AdminPanelPage() {
             {/* Top Farmers Summary (Admin only) */}
             {currentUser?.role === 'admin' && farmerAggregates.length > 0 && (
               <div className="mb-8 bg-white border border-emerald-200 rounded-2xl p-6">
-                <h3 className="text-xl font-black text-emerald-900 mb-4">Top Farmers (by products)</h3>
+                <h3 className="text-xl font-black text-gray-900 mb-4">Top Farmers (by products)</h3>
                 <ul className="divide-y divide-emerald-100">
                   {farmerAggregates.map(f => (
                     <li key={f.id} className="py-3 flex items-center justify-between">
-                      <span className="font-semibold text-emerald-900">{f.name}</span>
+                      <span className="font-semibold text-gray-900">{f.name}</span>
                       <div className="flex items-center gap-3">
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">{f.count} products</span>
                         {f.id.startsWith('name:') ? null : (
@@ -260,11 +273,11 @@ export default function AdminPanelPage() {
             )}
             <div className="mb-6 border border-gray-200 rounded-xl p-5 bg-white shadow-sm">
               <div className="grid gap-4 md:grid-cols-3">
-                <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search by batch, name, farmer, location..." className="input px-4 py-3 text-emerald-900 font-semibold border-emerald-200" />
-                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)} className="input px-4 py-3 text-emerald-900 font-semibold border-emerald-200">
+                <input value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Search by batch, name, farmer, location..." className="input px-4 py-3 text-gray-900 font-semibold border-emerald-200" />
+                <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as any)} className="input px-4 py-3 text-gray-900 font-semibold border-emerald-200">
                   <option value="all">All statuses</option><option value="verified">Verified</option><option value="pending">Pending</option>
                 </select>
-                <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="input px-4 py-3 text-emerald-900 font-semibold border-emerald-200">
+                <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)} className="input px-4 py-3 text-gray-900 font-semibold border-emerald-200">
                   <option value="all">All types</option>
                   {uniqueTypes.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
@@ -273,7 +286,7 @@ export default function AdminPanelPage() {
             <div className="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
               <div className="px-8 py-5 border-b border-gray-200 bg-gray-50">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-2xl font-black text-emerald-900">Products</h2>
+                  <h2 className="text-2xl font-black text-gray-900">Products</h2>
                   <div className="flex space-x-2">
                     <Link to="/admin/products" className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-white border border-gray-300 hover:bg-gray-100 transition"><ExternalLink className="w-4 h-4 mr-1" /> Full Page</Link>
                     <button onClick={handleExport} className="inline-flex items-center px-3 py-2 rounded-md text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 transition"><Download className="w-4 h-4 mr-1" /> Export</button>
@@ -285,17 +298,17 @@ export default function AdminPanelPage() {
                 <table className="w-full">
                   <thead className="bg-emerald-50">
                     <tr>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Product</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Batch</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Type</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Weight</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Price</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Grade</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Farmer</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Location</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Harvest</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Status</th>
-                      <th className="px-6 py-4 text-left text-xs font-black text-emerald-900 uppercase">Actions</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Product</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Batch</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Type</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Weight</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Price</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Grade</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Farmer</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Location</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Harvest</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Status</th>
+                      <th className="px-6 py-4 text-left text-xs font-black text-gray-900 uppercase">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white divide-y divide-emerald-100">
@@ -330,10 +343,10 @@ export default function AdminPanelPage() {
                 </table>
               </div>
               <div className="flex items-center justify-between px-6 py-4 border-t border-gray-200 bg-white">
-                <div className="text-sm text-emerald-900/70">Page {currentPage} of {totalPages} • {filteredProductsFull.length} items</div>
+                <div className="text-sm text-gray-700">Page {currentPage} of {totalPages} • {filteredProductsFull.length} items</div>
                 <div className="flex items-center gap-2">
-                  <button disabled={currentPage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className="px-3 py-1.5 rounded-lg border border-emerald-300 text-emerald-800 disabled:opacity-40">Prev</button>
-                  <button disabled={currentPage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))} className="px-3 py-1.5 rounded-lg border border-emerald-300 text-emerald-800 disabled:opacity-40">Next</button>
+                  <button disabled={currentPage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))} className="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-900 disabled:opacity-40">Prev</button>
+                  <button disabled={currentPage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))} className="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-900 disabled:opacity-40">Next</button>
                 </div>
               </div>
             </div>

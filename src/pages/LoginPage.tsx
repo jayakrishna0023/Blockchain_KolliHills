@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { LogIn, Mail, Lock, ArrowRight, Leaf, Shield, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { authService } from '../services/auth';
+import { authService, AuthResponse } from '../services/auth';
+import { apiCache } from '../services/apiCache';
 import BrandLogo from '../components/BrandLogo';
 
 export default function LoginPage() {
@@ -27,22 +28,55 @@ export default function LoginPage() {
 
     setLoading(true);
 
-    try {
-      const result = await authService.login(formData);
-      toast.success(`Welcome back, ${result.user.full_name}! 🎉`);
-      
-      // Navigate immediately (no artificial delay)
-      if (redirectTo) {
-        navigate(redirectTo, { replace: true });
-      } else if (result.user.role === 'admin') {
-        navigate('/admin', { replace: true });
-      } else if (result.user.role === 'farmer') {
-        navigate('/farmer-data', { replace: true });
-      } else {
-        navigate('/dashboard', { replace: true });
+    // Helper: set a client-side timeout to avoid UI getting stuck
+    const timeout = (ms: number) => new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms));
+
+    // Prefetch bundles in background (non-blocking)
+    const prefetchBundles = async () => {
+      try {
+        import('../pages/RoleDashboard');
+        import('../pages/FarmerYieldsGalleryPage');
+        import('../pages/FarmerProfilePage');
+        import('../pages/AdminPanelPage');
+      } catch (e) {
+        // ignore prefetch errors
       }
+    };
+
+    // Prefetch essential data via cache (non-blocking)
+    const prefetchData = () => {
+      apiCache.prefetch('user-profile', () => fetch('/api/user/profile').then(r => r.json()).catch(() => null));
+      apiCache.prefetch('farmers-list', () => fetch('/api/farmers?limit=20').then(r => r.json()).catch(() => []));
+    };
+
+    try {
+      // Start prefetching while login is in-flight
+      prefetchBundles();
+      prefetchData();
+
+      // Start login request
+      const loginPromise: Promise<AuthResponse> = authService.login(formData);
+
+      // Show optimistic toast immediately
+      const toastId = toast.loading('Signing you in...');
+
+      // Wait for login to complete or timeout after 6s
+      const result = (await Promise.race([loginPromise, timeout(6000)])) as AuthResponse;
+
+      // Update toast to success (if still present)
+      toast.success(`Welcome back, ${result.user.full_name}! 🎉`, { id: toastId });
+
+      // Navigate IMMEDIATELY without any delay
+      const targetRoute = redirectTo 
+        || (result.user.role === 'admin' ? '/admin' : 
+            result.user.role === 'farmer' ? '/admin' : 
+            '/dashboard');
+
+      // Use replace to avoid back button issues
+      navigate(targetRoute, { replace: true });
+
     } catch (error: any) {
-  const errorMessage = error.response?.data?.detail || error.message || 'Login failed';
+      const errorMessage = error.response?.data?.detail || error.message || 'Login failed';
 
       // Dev admin fallback: allow local admin session if backend login fails
       const isAdminCreds = formData.email.trim().toLowerCase() === 'admin@gmail.com' && formData.password === 'admin';
@@ -225,15 +259,6 @@ export default function LoginPage() {
                       <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                     </>
                   )}
-                </button>
-
-                {/* Quick-fill Admin Demo */}
-                <button
-                  type="button"
-                  onClick={() => setFormData({ email: 'admin@gmail.com', password: 'admin' })}
-                  className="w-full mt-2 px-4 py-3 rounded-xl font-semibold text-sm border border-slate-300 hover:bg-slate-50 text-slate-800"
-                >
-                  Use Admin Demo Credentials
                 </button>
               </form>
 

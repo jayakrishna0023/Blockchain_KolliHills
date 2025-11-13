@@ -1,26 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
-import { ArrowLeft, Plus, Leaf, Calendar, MapPin, Package, Thermometer, Edit2, Trash2, Eye, Search, Sprout, Shield, Download, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { 
+  ArrowLeft, Plus, Calendar, Package, Edit2, Trash2, Search, 
+  ChevronLeft, ChevronRight, Download, TrendingUp, Award, 
+  Leaf, SortAsc, SortDesc, Grid3x3, List
+} from 'lucide-react';
 import SiteHeader from '../components/SiteHeader';
 import { farmerDataAPI, FarmerData } from '../services/api-simple';
 import { authService } from '../services/auth';
-import ErrorBoundary from '../components/ErrorBoundary';
+import { apiCache } from '../services/apiCache';
 
 const FarmerDataPage: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [records, setRecords] = useState<FarmerData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCrop, setFilterCrop] = useState('all');
   const [filterQuality, setFilterQuality] = useState('all');
-  const [filterMarket, setFilterMarket] = useState('all');
-  const [connectivityBanner, setConnectivityBanner] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(9);
-  const [sortBy, setSortBy] = useState<'date' | 'yield' | 'price'>('date');
-  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+  const [sortField, setSortField] = useState<'date' | 'yield' | 'crop'>('date');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const pageSize = 12;
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -34,201 +36,147 @@ const FarmerDataPage: React.FC = () => {
     }
   }, []);
 
-  // Restore saved UI state
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('fd_ui_state');
-      if (saved) {
-        const s = JSON.parse(saved || '{}');
-        if (typeof s.search === 'string') { setSearchInput(s.search); setSearchQuery(s.search); }
-        if (typeof s.filterCrop === 'string') setFilterCrop(s.filterCrop);
-        if (typeof s.filterQuality === 'string') setFilterQuality(s.filterQuality);
-        if (typeof s.filterMarket === 'string') setFilterMarket(s.filterMarket);
-        if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
-        if (s.sortBy) setSortBy(s.sortBy);
-        if (s.sortDir) setSortDir(s.sortDir);
-      }
-    } catch {}
-  }, []);
-
-  // Persist UI state
-  useEffect(() => {
-    try {
-      const state = { search: searchInput, filterCrop, filterQuality, filterMarket, itemsPerPage, sortBy, sortDir };
-      localStorage.setItem('fd_ui_state', JSON.stringify(state));
-    } catch {}
-  }, [searchInput, filterCrop, filterQuality, filterMarket, itemsPerPage, sortBy, sortDir]);
-
-  // Debounce search
-  useEffect(() => {
-    const id = setTimeout(() => setSearchQuery(searchInput), 300);
-    return () => clearTimeout(id);
-  }, [searchInput]);
-
   const loadRecords = async (farmerId: string) => {
     setLoading(true);
     try {
-      const list = await farmerDataAPI.listByFarmer(farmerId);
+      const list = await apiCache.get(`farmer-data:${farmerId}`, () => 
+        farmerDataAPI.listByFarmer(farmerId)
+      );
       setRecords(list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
-      try { setConnectivityBanner(!!localStorage.getItem('fd_offline')); } catch {}
+      window.dispatchEvent(new CustomEvent('page:ready'));
     } catch (error) {
       console.error('Failed to load farmer data:', error);
-      toast.error('Failed to load your records');
-    } finally { setLoading(false); }
+      toast.error('Failed to load records');
+    } finally { 
+      setLoading(false); 
+    }
   };
 
-  const goToEdit = (rec: FarmerData) => navigate(`/farmer/data/${rec.id}/edit`);
-
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this record?')) return;
+    if (!confirm('Delete this record permanently?')) return;
     try {
       await farmerDataAPI.remove(currentUser?.farmer_id || currentUser?.email, id);
       toast.success('Record deleted');
-      loadRecords(currentUser?.farmer_id || currentUser?.email);
+      const farmerId = currentUser?.farmer_id || currentUser?.email;
+      loadRecords(farmerId);
     } catch (e) {
       console.error(e);
-      toast.error('Failed to delete record');
+      toast.error('Failed to delete');
     }
   };
 
   const uniqueCrops = Array.from(new Set(records.map(p => p.crop_name).filter(Boolean))).sort();
-  const uniqueMarkets = Array.from(new Set(records.map(p => (p as any).destination_market).filter(Boolean))).sort();
+  const uniqueQualities = Array.from(new Set(records.map(p => p.quality_grade).filter(Boolean))).sort();
 
-  const filtered = records.filter(post => {
+  const filtered = records.filter(record => {
     const matchesSearch = 
       searchQuery === '' ||
-      post.crop_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      post.content?.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCrop = filterCrop === 'all' || post.crop_name === filterCrop;
-    const matchesQuality = filterQuality === 'all' || post.quality_grade === filterQuality;
-    const matchesMarket = filterMarket === 'all' || (post as any).destination_market === filterMarket;
-    return matchesSearch && matchesCrop && matchesQuality && matchesMarket;
+      record.crop_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      record.content?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      record.yield_month?.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCrop = filterCrop === 'all' || record.crop_name === filterCrop;
+    const matchesQuality = filterQuality === 'all' || record.quality_grade === filterQuality;
+    return matchesSearch && matchesCrop && matchesQuality;
   });
 
-  // Sorting
   const sorted = [...filtered].sort((a, b) => {
-    let av = 0, bv = 0;
-    if (sortBy === 'date') {
-      av = new Date(a.created_at || 0).getTime();
-      bv = new Date(b.created_at || 0).getTime();
-    } else if (sortBy === 'yield') {
-      av = Number(a.yield_amount_kg || 0);
-      bv = Number(b.yield_amount_kg || 0);
-    } else if (sortBy === 'price') {
-      av = Number((a as any).sale_price_inr || 0);
-      bv = Number((b as any).sale_price_inr || 0);
+    let comparison = 0;
+    switch (sortField) {
+      case 'date':
+        comparison = new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+        break;
+      case 'yield':
+        comparison = (a.yield_amount_kg || 0) - (b.yield_amount_kg || 0);
+        break;
+      case 'crop':
+        comparison = (a.crop_name || '').localeCompare(b.crop_name || '');
+        break;
     }
-    const cmp = av === bv ? 0 : av > bv ? 1 : -1;
-    return sortDir === 'asc' ? cmp : -cmp;
+    return sortDirection === 'asc' ? comparison : -comparison;
   });
 
-  // Pagination
-  const totalPages = Math.ceil(sorted.length / itemsPerPage || 1);
-  const indexOfLastItem = currentPage * itemsPerPage;
-  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
-  const currentItems = sorted.slice(indexOfFirstItem, indexOfLastItem);
+  const totalPages = Math.ceil(sorted.length / pageSize);
+  const paginatedRecords = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  // Reset to page 1 when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, filterCrop, filterQuality, filterMarket]);
+  }, [searchQuery, filterCrop, filterQuality, sortField, sortDirection]);
 
-  // Export CSV
   const exportCSV = () => {
     try {
-      const rows = [
-        ['ID','Crop','Month','Yield(kg)','Quality','Buyer','Price(₹)','Unit','Created At']
-      ];
+      const rows = [['ID','Crop','Month','Yield(kg)','Quality','Harvest Date','Created']];
       filtered.forEach((p) => {
         rows.push([
-          p.id,
-          p.crop_name || '',
-          p.yield_month || '',
-          String(p.yield_amount_kg ?? ''),
-          p.quality_grade || '',
-          (p as any).buyer_name || '',
-          String((p as any).sale_price_inr ?? ''),
-          (p as any).sale_price_unit || '',
+          p.id, p.crop_name || '', p.yield_month || '',
+          String(p.yield_amount_kg ?? ''), p.quality_grade || '',
+          p.harvest_date ? new Date(p.harvest_date).toLocaleDateString() : '',
           p.created_at || ''
         ]);
       });
       const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const blob = new Blob([csv], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'farmer-data.csv';
+      a.download = `farmer-data-${new Date().toISOString().split('T')[0]}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success('CSV downloaded');
+      toast.success('Exported successfully');
     } catch (e) {
-      console.error(e);
-      toast.error('Failed to export CSV');
+      toast.error('Export failed');
     }
   };
 
-  const getQualityColor = (grade?: string) => {
-    if (!grade) return 'bg-gray-500';
-    if (grade.toLowerCase().includes('premium')) return 'bg-amber-500';
-    if (grade.toLowerCase().includes('a')) return 'bg-emerald-500';
-    if (grade.toLowerCase().includes('b')) return 'bg-blue-500';
-    return 'bg-gray-500';
+  const toggleSort = (field: 'date' | 'yield' | 'crop') => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('desc');
+    }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-h-screen bg-gray-50">
         <SiteHeader />
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {Array.from({ length: 9 }).map((_, i) => (
-              <div key={i} className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-                <div className="h-6 w-1/2 bg-gray-200 rounded mb-4 animate-pulse" />
-                <div className="h-4 w-1/3 bg-gray-200 rounded mb-6 animate-pulse" />
-                <div className="h-24 w-full bg-gray-100 rounded animate-pulse" />
-              </div>
-            ))}
+        <main className="max-w-7xl mx-auto px-4 py-8">
+          <div className="flex items-center justify-center h-96">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-16 w-16 border-4 border-gray-200 border-t-black mx-auto mb-4"></div>
+              <p className="text-xl font-bold text-gray-900">Loading records...</p>
+            </div>
           </div>
         </main>
       </div>
     );
   }
 
-  if (!currentUser) {
+  if (!currentUser || currentUser.role !== 'farmer') {
     return (
-      <div className="min-h-screen bg-slate-50">
+      <div className="min-h-screen bg-gray-50">
         <SiteHeader />
         <div className="max-w-2xl mx-auto px-6 py-20 text-center">
-          <div className="bg-white rounded-2xl p-12 shadow-sm border border-gray-200">
-            <div className="w-16 h-16 mx-auto mb-6 bg-emerald-100 rounded-full flex items-center justify-center">
-              <Leaf className="w-8 h-8 text-emerald-600" />
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-3">Farmer Login Required</h2>
-            <p className="text-gray-600 mb-8">This section stores your structured farm records.</p>
+          <div className="bg-white rounded-2xl p-12 shadow-sm border-2 border-black">
+            <h2 className="text-3xl font-black text-black mb-4">
+              {!currentUser ? 'Login Required' : 'Farmers Only'}
+            </h2>
+            <p className="text-gray-700 mb-8 text-lg">
+              {!currentUser ? 'Please log in to access farm records.' : 'This page is for recording farm data.'}
+            </p>
             <div className="flex items-center justify-center gap-4">
-              <Link to="/login" className="px-6 py-3 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 transition-colors">Login as Farmer</Link>
-              <Link to="/" className="px-6 py-3 bg-gray-100 text-gray-900 rounded-lg font-semibold hover:bg-gray-200 transition-colors">Go Home</Link>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (currentUser.role !== 'farmer') {
-    return (
-      <div className="min-h-screen bg-slate-50">
-        <SiteHeader />
-        <div className="max-w-2xl mx-auto px-6 py-20 text-center">
-          <div className="bg-white rounded-2xl p-12 shadow-sm border border-gray-200">
-            <div className="w-16 h-16 mx-auto mb-6 bg-orange-100 rounded-full flex items-center justify-center">
-              <Shield className="w-8 h-8 text-orange-600" />
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-3">Farmers Only</h2>
-            <p className="text-gray-600 mb-8">This page is for recording structured farm data.</p>
-            <div className="flex items-center justify-center gap-4">
-              <Link to="/yields-gallery" className="px-6 py-3 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 transition-colors">View Public Gallery</Link>
-              <Link to="/dashboard" className="px-6 py-3 bg-gray-100 text-gray-900 rounded-lg font-semibold hover:bg-gray-200 transition-colors">Go to Dashboard</Link>
+              <Link 
+                to={!currentUser ? "/login" : "/yields-gallery"}
+                className="px-8 py-3 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-colors"
+              >
+                {!currentUser ? 'Login' : 'View Gallery'}
+              </Link>
+              <Link 
+                to={!currentUser ? "/" : "/dashboard"}
+                className="px-8 py-3 bg-white text-black rounded-lg font-bold border-2 border-gray-300 hover:border-black transition-colors"
+              >
+                {!currentUser ? 'Go Home' : 'Dashboard'}
+              </Link>
             </div>
           </div>
         </div>
@@ -237,324 +185,390 @@ const FarmerDataPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-gray-50">
       <SiteHeader />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header Actions */}
-        <div className="flex items-center justify-between mb-6">
-          <Link to="/dashboard" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-gray-50 border border-gray-200 transition-colors text-gray-900 font-semibold shadow-sm">
-            <ArrowLeft className="w-4 h-4" />
-            Back to Dashboard
-          </Link>
-          <Link to="/yields-gallery" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors shadow-sm">
-            <Eye className="w-4 h-4" />
-            View Public Records
-          </Link>
-        </div>
-
-        {connectivityBanner && (
-          <div className="mb-6 p-4 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-sm font-medium">
-            ⚠️ Backend not reachable. Showing offline-saved records; they'll sync when online.
-          </div>
-        )}
-
-        {/* Page Header */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 sm:p-8 mb-6">
-          <div className="flex items-start justify-between flex-wrap gap-4 mb-6">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-sm font-bold mb-3">
-                <Sprout className="w-4 h-4" />
-                MY FARMER DATA
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-2">
-                Farm Records
-              </h1>
-              <p className="text-gray-600">
-                Manage your harvest, land, and processing data
-              </p>
-            </div>
-            <button 
-              onClick={() => navigate('/farmer/data/new')} 
-              className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-sm transition-colors"
+        {/* Header */}
+        <div className="mb-8">
+          <div className="flex items-center justify-between mb-6">
+            <Link
+              to="/dashboard"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-lg shadow-sm hover:shadow-md transition-all border border-gray-200"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span className="font-semibold text-gray-700">Back</span>
+            </Link>
+            <button
+              onClick={() => navigate('/farmer/data/new')}
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-colors shadow-sm"
             >
               <Plus className="w-5 h-5" />
               New Record
             </button>
           </div>
 
-          {/* Stats Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-gradient-to-br from-emerald-50 to-teal-50 rounded-lg p-4 border border-emerald-100">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-lg bg-emerald-600 flex items-center justify-center">
-                  <Package className="w-6 h-6 text-white" />
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-gray-900">{records.length}</div>
-                  <div className="text-sm text-gray-600 font-medium">Total Records</div>
+          {/* Stats Cards */}
+          <div className="bg-white rounded-2xl shadow-sm border-2 border-black p-8 mb-6">
+            <div className="flex items-center justify-between mb-8">
+              <div>
+                <h1 className="text-4xl font-black text-black mb-2">Farm Records</h1>
+                <p className="text-gray-600 text-lg">Comprehensive harvest data management</p>
+              </div>
+              <Package className="w-12 h-12 text-gray-900" />
+            </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-gray-50 rounded-xl p-6 border-2 border-gray-200">
+                <div className="flex items-center justify-between mb-3">
+                  <Package className="w-8 h-8 text-gray-900" />
+                  <div className="text-right">
+                    <div className="text-4xl font-black text-black">{records.length}</div>
+                    <div className="text-sm font-bold text-gray-600 mt-1">Total Records</div>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-lg p-4 border border-blue-100">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-lg bg-blue-600 flex items-center justify-center">
-                  <Sprout className="w-6 h-6 text-white" />
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-gray-900">{records.reduce((s, p) => s + (p.yield_amount_kg || 0), 0).toFixed(0)} kg</div>
-                  <div className="text-sm text-gray-600 font-medium">Total Harvested</div>
+              
+              <div className="bg-gray-50 rounded-xl p-6 border-2 border-gray-200">
+                <div className="flex items-center justify-between mb-3">
+                  <TrendingUp className="w-8 h-8 text-gray-900" />
+                  <div className="text-right">
+                    <div className="text-4xl font-black text-black">
+                      {records.reduce((sum, r) => sum + (r.yield_amount_kg || 0), 0).toFixed(0)}
+                    </div>
+                    <div className="text-sm font-bold text-gray-600 mt-1">Total Yield (kg)</div>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-lg p-4 border border-purple-100">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-lg bg-purple-600 flex items-center justify-center">
-                  <Leaf className="w-6 h-6 text-white" />
-                </div>
-                <div>
-                  <div className="text-2xl font-bold text-gray-900">{uniqueCrops.length}</div>
-                  <div className="text-sm text-gray-600 font-medium">Crop Varieties</div>
+              
+              <div className="bg-gray-50 rounded-xl p-6 border-2 border-gray-200">
+                <div className="flex items-center justify-between mb-3">
+                  <Award className="w-8 h-8 text-gray-900" />
+                  <div className="text-right">
+                    <div className="text-4xl font-black text-black">{uniqueCrops.length}</div>
+                    <div className="text-sm font-bold text-gray-600 mt-1">Crop Types</div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Filters & Controls */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 mb-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-3">
-            {/* Search */}
-            <div className="relative sm:col-span-2">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <input 
-                type="text" 
-                placeholder="Search records..." 
-                value={searchInput} 
-                onChange={(e) => setSearchInput(e.target.value)} 
-                className="w-full pl-10 pr-4 py-2 rounded-lg border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition-all text-gray-900"
+        {/* Filters */}
+        <div className="mb-6 bg-white rounded-xl shadow-sm border border-gray-200 p-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-4">
+            <div className="md:col-span-4 relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+              <input
+                type="text"
+                placeholder="Search crops, content, or month..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-black outline-none transition-all font-medium"
               />
             </div>
             
-            {/* Filters */}
-            <select value={filterCrop} onChange={(e) => setFilterCrop(e.target.value)} className="px-3 py-2 rounded-lg border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition-all text-gray-900">
-              <option value="all">All Crops</option>
-              {uniqueCrops.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-            
-            <select value={filterQuality} onChange={(e) => setFilterQuality(e.target.value)} className="px-3 py-2 rounded-lg border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition-all text-gray-900">
-              <option value="all">All Quality</option>
-              <option value="Premium">Premium</option>
-              <option value="Grade A">Grade A</option>
-              <option value="Grade B">Grade B</option>
-              <option value="Standard">Standard</option>
-            </select>
-            
-            <select value={filterMarket} onChange={(e) => setFilterMarket(e.target.value)} className="px-3 py-2 rounded-lg border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition-all text-gray-900">
-              <option value="all">All Markets</option>
-              {uniqueMarkets.map(m => <option key={m} value={m}>{m}</option>)}
-            </select>
-            
-            {/* Sort */}
-            <div className="flex items-center gap-2">
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value as any)} className="flex-1 px-3 py-2 rounded-lg border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none text-gray-900">
-                <option value="date">Newest</option>
-                <option value="yield">Yield</option>
-                <option value="price">Price</option>
-              </select>
-              <button 
-                onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
-                className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50"
+            <div className="md:col-span-2">
+              <select
+                value={filterCrop}
+                onChange={(e) => setFilterCrop(e.target.value)}
+                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-black outline-none bg-white font-semibold"
               >
-                <ArrowUpDown className="w-4 h-4 text-gray-600" />
+                <option value="all">All Crops</option>
+                {uniqueCrops.map(crop => (
+                  <option key={crop} value={crop}>{crop}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <select
+                value={filterQuality}
+                onChange={(e) => setFilterQuality(e.target.value)}
+                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-black outline-none bg-white font-semibold"
+              >
+                <option value="all">All Grades</option>
+                {uniqueQualities.map(quality => (
+                  <option key={quality} value={quality}>{quality}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2 flex gap-2">
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`flex-1 p-2.5 rounded-lg font-bold transition-all ${viewMode === 'grid' ? 'bg-black text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+              >
+                <Grid3x3 className="w-5 h-5 mx-auto" />
+              </button>
+              <button
+                onClick={() => setViewMode('list')}
+                className={`flex-1 p-2.5 rounded-lg font-bold transition-all ${viewMode === 'list' ? 'bg-black text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+              >
+                <List className="w-5 h-5 mx-auto" />
+              </button>
+            </div>
+            
+            <div className="md:col-span-2">
+              <button
+                onClick={exportCSV}
+                disabled={filtered.length === 0}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Download className="w-5 h-5" />
+                Export CSV
               </button>
             </div>
           </div>
-          
-          {/* Per page & Export */}
-          <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
-            <div className="text-sm text-gray-600">
-              Showing {indexOfFirstItem + 1}-{Math.min(indexOfLastItem, sorted.length)} of {sorted.length} records
-            </div>
-            <div className="flex items-center gap-3">
-              <select value={itemsPerPage} onChange={(e) => { setItemsPerPage(Number(e.target.value)); setCurrentPage(1); }} className="px-3 py-1.5 text-sm rounded-lg border border-gray-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none text-gray-900">
-                {[6,9,12,18,24].map(n => <option key={n} value={n}>{n}/page</option>)}
-              </select>
-              <button onClick={exportCSV} className="inline-flex items-center gap-2 px-4 py-1.5 rounded-lg bg-gray-900 text-white text-sm font-semibold hover:bg-gray-800 transition-colors">
-                <Download className="w-4 h-4" /> Export CSV
+
+          {/* Sort Options */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-bold text-gray-700">Sort:</span>
+            {[
+              { field: 'date' as const, label: 'Date', icon: Calendar },
+              { field: 'yield' as const, label: 'Yield', icon: TrendingUp },
+              { field: 'crop' as const, label: 'Crop', icon: Leaf }
+            ].map(({ field, label, icon: Icon }) => (
+              <button
+                key={field}
+                onClick={() => toggleSort(field)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-sm transition-all ${
+                  sortField === field
+                    ? 'bg-black text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {label}
+                {sortField === field && (
+                  sortDirection === 'asc' ? <SortAsc className="w-4 h-4" /> : <SortDesc className="w-4 h-4" />
+                )}
               </button>
-            </div>
+            ))}
           </div>
         </div>
 
-        {/* Records Grid or Empty State */}
-        {sorted.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-xl border border-gray-200 shadow-sm">
-            <div className="w-16 h-16 mx-auto mb-4 bg-gray-100 rounded-full flex items-center justify-center">
-              <Leaf className="w-8 h-8 text-gray-400" />
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">No Records Yet</h3>
-            <p className="text-gray-600 mb-6">Start recording your structured farm data.</p>
-            <button onClick={() => navigate('/farmer/data/new')} className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 transition-colors">
-              <Plus className="w-5 h-5" />
-              Add First Record
-            </button>
+        {/* Records Display */}
+        {paginatedRecords.length === 0 ? (
+          <div className="bg-white rounded-2xl shadow-sm border-2 border-black p-16 text-center">
+            <Package className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+            <h3 className="text-2xl font-black text-black mb-3">No Records Found</h3>
+            <p className="text-gray-600 mb-6 text-lg">
+              {searchQuery || filterCrop !== 'all' || filterQuality !== 'all' ? 'Try adjusting your filters' : 'Start by creating your first record'}
+            </p>
+            {!searchQuery && filterCrop === 'all' && filterQuality === 'all' && (
+              <button
+                onClick={() => navigate('/farmer/data/new')}
+                className="inline-flex items-center gap-2 px-8 py-3 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-colors"
+              >
+                <Plus className="w-5 h-5" />
+                Create First Record
+              </button>
+            )}
           </div>
-        ) : (
+        ) : viewMode === 'grid' ? (
           <>
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {currentItems.map((post) => (
-                <div key={post.id} className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition-shadow">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+              {paginatedRecords.map((record) => (
+                <div
+                  key={record.id}
+                  className="bg-white rounded-xl shadow-sm hover:shadow-lg border-2 border-gray-200 hover:border-black overflow-hidden transition-all"
+                >
                   {/* Card Header */}
-                  <div className="bg-gradient-to-r from-emerald-500 to-teal-500 p-5">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-white/20 backdrop-blur-sm flex items-center justify-center">
-                          <Leaf className="w-5 h-5 text-white" />
-                        </div>
-                        <div>
-                          <h3 className="text-xl font-bold text-white leading-tight">{post.crop_name}</h3>
-                          <div className="text-white/80 text-sm mt-0.5">{post.yield_month}</div>
-                        </div>
+                  <div className="bg-gray-900 p-6">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex-1">
+                        <h3 className="text-2xl font-black text-white mb-2">{record.crop_name || 'Unknown Crop'}</h3>
+                        {record.quality_grade && (
+                          <span className="inline-block px-3 py-1 bg-white/20 text-white text-xs font-bold rounded-full border border-white/30">
+                            {record.quality_grade}
+                          </span>
+                        )}
                       </div>
-                      {post.quality_grade && (
-                        <div className={`px-2.5 py-1 rounded-full text-xs font-bold text-white ${getQualityColor(post.quality_grade)}`}>
-                          {post.quality_grade}
-                        </div>
-                      )}
+                      <Award className="w-8 h-8 text-white/80" />
+                    </div>
+                    
+                    <div className="bg-white/10 rounded-lg p-4 border border-white/20">
+                      <div className="text-4xl font-black text-white mb-1">{record.yield_amount_kg || 0}</div>
+                      <div className="text-sm font-bold text-white/80">kg harvested</div>
                     </div>
                   </div>
 
                   {/* Card Body */}
-                  <div className="p-5">
-                    {/* Yield Badge */}
-                    <div className="mb-4 p-4 bg-amber-50 rounded-lg border border-amber-100">
-                      <div className="flex items-baseline justify-center gap-2">
-                        <div className="text-4xl font-bold text-amber-600">{post.yield_amount_kg}</div>
-                        <div className="text-lg font-semibold text-amber-700">kg</div>
-                      </div>
-                      <div className="text-center text-xs text-amber-700 font-medium mt-1">Total Harvest</div>
-                    </div>
+                  <div className="p-6">
+                    <div className="space-y-3 mb-6">
+                      {record.harvest_date && (
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center">
+                            <Calendar className="w-5 h-5 text-gray-900" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-bold text-gray-500">Harvest Date</div>
+                            <div className="font-bold text-gray-900">{new Date(record.harvest_date).toLocaleDateString()}</div>
+                          </div>
+                        </div>
+                      )}
+                      
+                      {record.yield_month && (
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center">
+                            <TrendingUp className="w-5 h-5 text-gray-900" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-bold text-gray-500">Yield Month</div>
+                            <div className="font-bold text-gray-900">{record.yield_month}</div>
+                          </div>
+                        </div>
+                      )}
 
-                    {/* Details */}
-                    <div className="space-y-2.5 mb-4">
-                      {post.yield_month && (
-                        <div className="flex items-center gap-2 text-sm">
-                          <Calendar className="w-4 h-4 text-gray-400" />
-                          <span className="text-gray-600 font-medium">Month:</span>
-                          <span className="text-gray-900 font-semibold">{post.yield_month}</span>
+                      {record.created_at && (
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center">
+                            <Calendar className="w-5 h-5 text-gray-900" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-bold text-gray-500">Created</div>
+                            <div className="font-bold text-gray-900">{new Date(record.created_at).toLocaleDateString()}</div>
+                          </div>
                         </div>
                       )}
-                      {post.land_parcel_id && (
-                        <div className="flex items-center gap-2 text-sm">
-                          <MapPin className="w-4 h-4 text-gray-400" />
-                          <span className="text-gray-600 font-medium">Land:</span>
-                          <span className="text-gray-900 font-semibold">{post.land_parcel_id}</span>
-                        </div>
-                      )}
-                      {(post as any).buyer_name && (
-                        <div className="flex items-center gap-2 text-sm">
-                          <Package className="w-4 h-4 text-gray-400" />
-                          <span className="text-gray-600 font-medium">Buyer:</span>
-                          <span className="text-gray-900 font-semibold">{(post as any).buyer_name}</span>
-                        </div>
-                      )}
-                      {(post as any).sale_price_inr != null && (
-                        <div className="flex items-center gap-2 text-sm">
-                          <Package className="w-4 h-4 text-gray-400" />
-                          <span className="text-gray-600 font-medium">Price:</span>
-                          <span className="text-gray-900 font-semibold">₹{(post as any).sale_price_inr} / {(post as any).sale_price_unit || 'kg'}</span>
-                        </div>
-                      )}
-                      {post.processing_method && (
-                        <div className="flex items-center gap-2 text-sm">
-                          <Package className="w-4 h-4 text-gray-400" />
-                          <span className="text-gray-600 font-medium">Processing:</span>
-                          <span className="text-gray-900 font-semibold">{post.processing_method}</span>
-                        </div>
-                      )}
-                      {post.storage_temperature && (
-                        <div className="flex items-center gap-2 text-sm">
-                          <Thermometer className="w-4 h-4 text-gray-400" />
-                          <span className="text-gray-600 font-medium">Storage:</span>
-                          <span className="text-gray-900 font-semibold">{post.storage_temperature}</span>
+
+                      {record.content && (
+                        <div className="mt-4 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                          <div className="text-xs font-bold text-gray-500 mb-1">Notes</div>
+                          <div className="text-sm text-gray-700 line-clamp-2">{record.content}</div>
                         </div>
                       )}
                     </div>
-
-                    {/* Tags */}
-                    {(post as any).tags?.length ? (
-                      <div className="mb-4 flex flex-wrap gap-2">
-                        {(post as any).tags.map((t: string) => (
-                          <span key={t} className="px-2 py-1 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-md text-xs font-semibold">#{t}</span>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {/* Content */}
-                    {post.content && (
-                      <div className="mb-4 p-3 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-700 line-clamp-2">{post.content}</p>
-                      </div>
-                    )}
 
                     {/* Actions */}
-                    <div className="flex items-center gap-2 pt-4 border-t border-gray-100">
-                      <button onClick={() => goToEdit(post)} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 transition-colors">
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => navigate(`/farmer/data/${record.id}/edit`)}
+                        className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-colors"
+                      >
                         <Edit2 className="w-4 h-4" />
                         Edit
                       </button>
-                      <button onClick={() => handleDelete(post.id)} className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 text-white rounded-lg font-semibold hover:bg-red-700 transition-colors">
+                      <button
+                        onClick={() => handleDelete(record.id)}
+                        className="px-4 py-2.5 bg-gray-100 text-gray-900 rounded-lg font-bold hover:bg-red-600 hover:text-white border-2 border-gray-200 hover:border-red-600 transition-all"
+                      >
                         <Trash2 className="w-4 h-4" />
-                        Delete
                       </button>
-                    </div>
-
-                    {/* Date */}
-                    <div className="mt-3 flex items-center justify-center gap-2 text-xs text-gray-500">
-                      <Calendar className="w-3 h-3" />
-                      <span>Recorded {new Date(post.created_at || '').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
                     </div>
                   </div>
                 </div>
               ))}
             </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="mt-6 flex items-center justify-center gap-2">
-                <button
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 font-semibold hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  Previous
-                </button>
-                <div className="px-4 py-2 bg-white rounded-lg border border-gray-200 font-semibold text-gray-900">
-                  Page {currentPage} of {totalPages}
-                </div>
-                <button
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  disabled={currentPage === totalPages}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-700 font-semibold hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  Next
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
           </>
+        ) : (
+          <div className="bg-white rounded-xl shadow-sm border-2 border-gray-200 overflow-hidden mb-8">
+            <div className="divide-y-2 divide-gray-100">
+              {paginatedRecords.map((record) => (
+                <div
+                  key={record.id}
+                  className="p-6 hover:bg-gray-50 transition-all"
+                >
+                  <div className="flex items-center gap-6">
+                    <div className="w-16 h-16 rounded-xl bg-gray-900 flex items-center justify-center flex-shrink-0">
+                      <Leaf className="w-8 h-8 text-white" />
+                    </div>
+                    
+                    <div className="flex-1 min-w-0 grid grid-cols-1 md:grid-cols-4 gap-4">
+                      <div>
+                        <h3 className="text-lg font-black text-black mb-1">{record.crop_name || 'Unknown'}</h3>
+                        {record.quality_grade && (
+                          <span className="inline-block px-2 py-0.5 bg-gray-900 text-white text-xs font-bold rounded">
+                            {record.quality_grade}
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="text-xs font-bold text-gray-500 mb-1">Yield</div>
+                        <div className="text-2xl font-black text-black">{record.yield_amount_kg || 0} kg</div>
+                      </div>
+
+                      <div>
+                        <div className="text-xs font-bold text-gray-500 mb-1">Month</div>
+                        <div className="font-bold text-gray-900">{record.yield_month || 'N/A'}</div>
+                        {record.harvest_date && (
+                          <div className="text-sm text-gray-600">{new Date(record.harvest_date).toLocaleDateString()}</div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="text-xs font-bold text-gray-500 mb-1">Created</div>
+                        <div className="font-bold text-gray-900">
+                          {record.created_at ? new Date(record.created_at).toLocaleDateString() : 'N/A'}
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        onClick={() => navigate(`/farmer/data/${record.id}/edit`)}
+                        className="px-4 py-2 bg-black text-white rounded-lg font-bold hover:bg-gray-800 transition-colors"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(record.id)}
+                        className="px-4 py-2 bg-gray-100 text-gray-900 rounded-lg font-bold hover:bg-red-600 hover:text-white border-2 border-gray-200 hover:border-red-600 transition-all"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {record.content && (
+                    <div className="mt-4 ml-22 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                      <div className="text-xs font-bold text-gray-500 mb-1">Notes</div>
+                      <div className="text-sm text-gray-700">{record.content}</div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between bg-white rounded-xl shadow-sm border-2 border-gray-200 px-6 py-4">
+            <div className="text-sm font-bold text-gray-700">
+              Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, sorted.length)} of {sorted.length} records
+            </div>
+            
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-white border-2 border-gray-200 rounded-lg font-bold hover:bg-gray-50 hover:border-black transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                Previous
+              </button>
+              
+              <div className="px-6 py-2 bg-black text-white rounded-lg font-black">
+                {currentPage} / {totalPages}
+              </div>
+              
+              <button
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-white border-2 border-gray-200 rounded-lg font-bold hover:bg-gray-50 hover:border-black transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-gray-200"
+              >
+                Next
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         )}
       </main>
     </div>
   );
 };
 
-const FarmerDataPageWithErrorBoundary: React.FC = () => (
-  <ErrorBoundary>
-    <FarmerDataPage />
-  </ErrorBoundary>
-);
-
-export default FarmerDataPageWithErrorBoundary;
+export default FarmerDataPage;

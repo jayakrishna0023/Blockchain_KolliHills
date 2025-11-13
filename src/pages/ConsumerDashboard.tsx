@@ -314,7 +314,15 @@ export default function ConsumerDashboard() {
                     <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                   </Link>
 
-                  <button className="px-8 py-4 bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-900 rounded-2xl font-bold text-lg shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-3">
+                  <button 
+                    onClick={() => {
+                      const productsSection = document.getElementById('products-section');
+                      if (productsSection) {
+                        productsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }
+                    }}
+                    className="px-8 py-4 bg-white hover:bg-gray-50 border-2 border-gray-200 text-gray-900 rounded-2xl font-bold text-lg shadow-lg hover:shadow-xl transition-all duration-300 flex items-center gap-3"
+                  >
                     <Search className="w-6 h-6" />
                     Browse Products
                   </button>
@@ -473,7 +481,7 @@ export default function ConsumerDashboard() {
         </section>
 
         {/* Featured Products */}
-        <section className="px-6 py-16 bg-gradient-to-b from-white to-emerald-50/30">
+        <section id="products-section" className="px-6 py-16 bg-gradient-to-b from-white to-emerald-50/30">
           <div className="max-w-7xl mx-auto">
             <div className="flex items-center justify-between mb-10">
               <div>
@@ -580,7 +588,7 @@ export default function ConsumerDashboard() {
           </div>
         </section>
 
-        {/* Harvest Stories CTA */}
+        {/* About Blockchain CTA */}
         <section className="px-6 py-20 bg-gradient-to-br from-emerald-600 via-teal-600 to-emerald-700 relative overflow-hidden">
           {/* Professional decorative elements */}
           <div className="absolute top-0 right-0 w-96 h-96 bg-white/5 rounded-full blur-3xl" />
@@ -594,48 +602,51 @@ export default function ConsumerDashboard() {
               transition={{ duration: 0.6 }}
             >
               <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white/20 backdrop-blur-sm border border-white/30 mb-6">
-                <Sparkles className="w-5 h-5 text-amber-300" />
-                <span className="text-sm font-bold text-white">FROM OUR FARMERS</span>
+                <Shield className="w-5 h-5 text-amber-300" />
+                <span className="text-sm font-bold text-white">BLOCKCHAIN TECHNOLOGY</span>
               </div>
 
               <h2 className="text-5xl font-black text-white mb-6">
-                Discover the Journey<br />
-                <span className="bg-gradient-to-r from-amber-300 to-yellow-300 bg-clip-text text-transparent">From Seed to Harvest</span>
+                Complete Transparency<br />
+                <span className="bg-gradient-to-r from-amber-300 to-yellow-300 bg-clip-text text-transparent">Powered by Blockchain</span>
               </h2>
 
               <p className="text-xl text-emerald-50 mb-10 max-w-3xl mx-auto leading-relaxed">
-                Explore detailed stories from our farmers. See complete land details, cultivation practices, 
-                chemical usage with dates, and the heart behind every crop.
+                Discover how blockchain technology ensures every product is authentic, traceable, 
+                and ethically sourced. See GPS mappings, complete land details, and full cultivation history.
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-4 mb-12">
                 <Link
-                  to="/yields-gallery"
+                  to="/about"
                   className="px-10 py-5 bg-white text-emerald-700 rounded-2xl font-black text-lg shadow-2xl hover:shadow-emerald-900/30 hover:scale-105 transition-all duration-300 inline-flex items-center gap-3"
                 >
-                  <Leaf className="w-6 h-6" />
-                  Explore Harvest Stories
+                  <Shield className="w-6 h-6" />
+                  Learn About Blockchain
                   <ArrowRight className="w-6 h-6" />
                 </Link>
 
-                <button className="px-10 py-5 bg-white/10 backdrop-blur-sm border-2 border-white/30 text-white rounded-2xl font-bold text-lg hover:bg-white/20 transition-all duration-300 inline-flex items-center gap-3">
-                  <Download className="w-6 h-6" />
-                  Download Sample Report
-                </button>
+                <Link
+                  to="/yields-gallery"
+                  className="px-10 py-5 bg-white/10 backdrop-blur-sm border-2 border-white/30 text-white rounded-2xl font-bold text-lg hover:bg-white/20 transition-all duration-300 inline-flex items-center gap-3"
+                >
+                  <Leaf className="w-6 h-6" />
+                  View Harvest Gallery
+                </Link>
               </div>
 
               <div className="grid grid-cols-3 gap-8 max-w-2xl mx-auto">
                 <div>
-                  <div className="text-4xl font-black text-white mb-2">500+</div>
-                  <div className="text-emerald-100 font-semibold">Harvest Stories</div>
-                </div>
-                <div>
-                  <div className="text-4xl font-black text-white mb-2">50+</div>
-                  <div className="text-emerald-100 font-semibold">Active Farmers</div>
-                </div>
-                <div>
                   <div className="text-4xl font-black text-white mb-2">100%</div>
-                  <div className="text-emerald-100 font-semibold">Transparency</div>
+                  <div className="text-emerald-100 font-semibold">Blockchain Verified</div>
+                </div>
+                <div>
+                  <div className="text-4xl font-black text-white mb-2">450+</div>
+                  <div className="text-emerald-100 font-semibold">Tribal Farmers</div>
+                </div>
+                <div>
+                  <div className="text-4xl font-black text-white mb-2">25K+</div>
+                  <div className="text-emerald-100 font-semibold">Products Traced</div>
                 </div>
               </div>
             </motion.div>

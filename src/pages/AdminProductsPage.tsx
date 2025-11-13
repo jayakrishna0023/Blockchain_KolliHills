@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import SiteHeader from '../components/SiteHeader';
-import { authService } from '../services/auth';
-import { Package, Shield, CheckCircle, Activity, ArrowUpDown, ChevronUp, ChevronDown } from 'lucide-react';
+import { authService, User as AuthUser } from '../services/auth';
+import { Package, Shield, CheckCircle, Activity, ArrowUpDown, ChevronUp, ChevronDown, ArrowLeft } from 'lucide-react';
+import { apiCache } from '../services/apiCache';
+import { productAPI } from '../services/api-simple';
+import toast from 'react-hot-toast';
 
 interface Product {
   id: number;
@@ -23,19 +26,40 @@ export default function AdminProductsPage() {
   const [loading, setLoading] = useState(true);
   const [sortKey, setSortKey] = useState<keyof Product | 'status'>('harvest_date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
+  const navigate = useNavigate();
 
   useEffect(() => {
-    const u = authService.getCurrentUser();
-    if (u?.role !== 'admin') return;
+    const user = authService.getCurrentUser();
+    setCurrentUser(user);
+    
+    if (!user || (user.role !== 'admin' && user.role !== 'farmer')) {
+      setLoading(false);
+      return;
+    }
+    
     (async () => {
+      setLoading(true);
       try {
-        const res = await fetch('http://localhost:8005/api/products');
-        if (!res.ok) throw new Error('Failed to load');
-        setProducts(await res.json());
+        // Use cached products for faster load
+        const allProducts = await apiCache.get('products:v1', () => productAPI.getAll());
+        let filteredProducts = allProducts as Product[];
+        
+        // Filter for farmers to show only their products
+        if (user.role === 'farmer') {
+          filteredProducts = filteredProducts.filter(p => p.farmer_name === user.full_name);
+        }
+        
+        setProducts(filteredProducts);
       } catch (e) {
         console.error(e);
+        toast.error('Failed to load products');
       } finally {
         setLoading(false);
+        // Signal route progress bar
+        try { window.dispatchEvent(new Event('page:ready')); } catch {}
       }
     })();
   }, []);
@@ -56,6 +80,11 @@ export default function AdminProductsPage() {
     return String(va).localeCompare(String(vb)) * dir;
   });
 
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paginatedProducts = sorted.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
   const setSort = (key: keyof Product | 'status') => {
     if (sortKey === key) setSortDir(d => (d === 'asc' ? 'desc' : 'asc'));
     else { setSortKey(key); setSortDir('asc'); }
@@ -66,12 +95,38 @@ export default function AdminProductsPage() {
       <SiteHeader />
       <div className="max-w-7xl mx-auto px-6 py-10">
         <div className="mb-6">
-          <h1 className="text-3xl font-black text-slate-900">All Products</h1>
-          <p className="text-slate-600">Admin-only listing. Click a row to view details.</p>
+          <button
+            onClick={() => navigate(-1)}
+            className="inline-flex items-center gap-2 mb-4 px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 hover:border-slate-400 transition-all shadow-sm hover:shadow"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to Dashboard
+          </button>
+          <h1 className="text-3xl font-black text-slate-900">
+            {currentUser?.role === 'farmer' ? 'My Products' : 'All Products'}
+          </h1>
+          <p className="text-slate-600">
+            {currentUser?.role === 'farmer' 
+              ? `Showing ${products.length} product${products.length !== 1 ? 's' : ''} registered by you` 
+              : 'Complete product listing with sorting. Click a row to view details.'}
+          </p>
         </div>
 
         {loading ? (
-          <div className="p-8 bg-white border border-slate-200 rounded-2xl">Loading…</div>
+          <div className="flex items-center justify-center p-12 bg-white border border-slate-200 rounded-2xl">
+            <div className="animate-spin w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full" />
+            <span className="ml-4 text-lg text-slate-900 font-black">Loading products...</span>
+          </div>
+        ) : products.length === 0 ? (
+          <div className="p-8 bg-white border border-slate-200 rounded-2xl text-center">
+            <Package className="w-16 h-16 mx-auto mb-4 text-slate-300" />
+            <p className="text-slate-600 text-lg font-semibold">No products found</p>
+            {currentUser?.role === 'farmer' && (
+              <Link to="/data-entry" className="mt-4 inline-flex items-center px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-semibold">
+                Register New Product
+              </Link>
+            )}
+          </div>
         ) : (
           <div className="overflow-x-auto bg-white border border-slate-200 rounded-2xl shadow-sm">
             <table className="w-full">
@@ -111,7 +166,7 @@ export default function AdminProductsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {sorted.map((p) => {
+                {paginatedProducts.map((p) => {
                   const verified = !!p.blockchain_hash;
                   return (
                     <tr key={p.batch_id} className="transition-colors hover:bg-amber-50 focus-within:bg-amber-50">
@@ -144,6 +199,31 @@ export default function AdminProductsPage() {
                 })}
               </tbody>
             </table>
+            {/* Pagination */}
+            <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200 bg-white">
+              <div className="text-sm text-slate-700">
+                Page {currentPage} of {totalPages} • Showing {paginatedProducts.length} of {sorted.length} products
+              </div>
+              <div className="flex items-center gap-2">
+                <button 
+                  disabled={currentPage <= 1} 
+                  onClick={() => setPage(p => Math.max(1, p - 1))} 
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-900 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                >
+                  Prev
+                </button>
+                <span className="px-3 text-sm text-slate-600">
+                  {currentPage} / {totalPages}
+                </span>
+                <button 
+                  disabled={currentPage >= totalPages} 
+                  onClick={() => setPage(p => Math.min(totalPages, p + 1))} 
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-900 font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

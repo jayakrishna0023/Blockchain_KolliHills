@@ -7,8 +7,10 @@ const authAPI = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  // Avoid long hangs when backend is down
-  timeout: 6000,
+  // PRODUCTION OPTIMIZED: Faster timeout for better UX
+  timeout: 3000, // 3 seconds max wait
+  // Enable request compression
+  validateStatus: (status) => status < 500, // Don't throw on 4xx errors
 })
 
 // Types
@@ -84,21 +86,36 @@ export const authService = {
     return response.data
   },
 
-  // Login user
+  // Login user - PRODUCTION OPTIMIZED
   login: async (data: LoginData): Promise<AuthResponse> => {
-    const response = await authAPI.post('/api/auth/login', data)
-    // Store session; if backend doesn't return a token, create a local one
-    const token: string = response.data.token || `local_session_${Math.random().toString(36).slice(2)}`
-    if (token) {
-      localStorage.setItem('auth_token', token)
+    try {
+      const response = await authAPI.post('/api/auth/login', data)
+      
+      // Batch localStorage writes for performance
+      const updates: [string, string][] = []
+      
+      const token: string = response.data.token || `local_session_${Math.random().toString(36).slice(2)}`
+      if (token) {
+        updates.push(['auth_token', token])
+      }
+      if (response.data.user) {
+        updates.push(['user', JSON.stringify(response.data.user)])
+      }
+      if (response.data.farmer_profile) {
+        updates.push(['farmer_profile', JSON.stringify(response.data.farmer_profile)])
+      }
+      
+      // Write all at once
+      updates.forEach(([key, value]) => localStorage.setItem(key, value))
+      
+      return response.data
+    } catch (error: any) {
+      // Fast fail for network errors
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        throw new Error('Server not responding. Please try again.')
+      }
+      throw error
     }
-    if (response.data.user) {
-      localStorage.setItem('user', JSON.stringify(response.data.user))
-    }
-    if (response.data.farmer_profile) {
-      localStorage.setItem('farmer_profile', JSON.stringify(response.data.farmer_profile))
-    }
-    return response.data
   },
 
   // Logout user

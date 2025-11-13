@@ -348,12 +348,86 @@ COMMENT ON COLUMN qr_codes.storage_url IS 'Public URL for QR code image in Supab
 -- Final verification
 SELECT 'Database schema created successfully!' as status;
 
--- Farmer profile table
-CREATE TABLE IF NOT EXISTS farmer_profiles (
-    farmer_id UUID PRIMARY KEY,
+-- ========================================
+-- AUTHENTICATION & USER TABLES (must come first)
+-- ========================================
+
+-- Users table for custom authentication
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email VARCHAR(255) UNIQUE NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  full_name VARCHAR(255),
+  role VARCHAR(50) DEFAULT 'consumer' CHECK (role IN ('consumer', 'farmer', 'admin', 'distributor')),
+  phone VARCHAR(20),
+  location VARCHAR(255),
+  profile_image_url TEXT,
+  is_verified BOOLEAN DEFAULT FALSE,
+  is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  last_login TIMESTAMP WITH TIME ZONE
+);
+
+-- User sessions table
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  token VARCHAR(500) UNIQUE NOT NULL,
+  expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  ip_address VARCHAR(50),
+  user_agent TEXT
+);
+
+-- User activity log
+CREATE TABLE IF NOT EXISTS user_activity_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  activity_type VARCHAR(100) NOT NULL,
+  activity_description TEXT,
+  ip_address VARCHAR(50),
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Indexes for auth tables
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_token ON user_sessions(token);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user_id ON user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_activity_log_user_id ON user_activity_log(user_id);
+
+-- ========================================
+-- FARMER TABLES - Drop existing and recreate with correct schema
+-- ========================================
+
+-- Drop dependent tables first (in reverse dependency order)
+DROP TABLE IF EXISTS farmer_blog_posts CASCADE;
+DROP TABLE IF EXISTS farmer_history CASCADE;
+DROP TABLE IF EXISTS farmer_yields CASCADE;
+DROP TABLE IF EXISTS farmer_reviews CASCADE;
+DROP TABLE IF EXISTS farmer_profiles CASCADE;
+
+-- Farmer profile table (unified version with both auth and provenance fields)
+CREATE TABLE farmer_profiles (
+    farmer_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    
+    -- Basic Info
     full_name VARCHAR(255) NOT NULL,
     bio TEXT,
     years_experience INT,
+    
+    -- Farm Details (from old auth schema)
+    farm_name VARCHAR(255),
+    farm_location VARCHAR(255),
+    farm_size_acres DECIMAL(10,2),
+    tribal_community VARCHAR(100),
+    certification_number VARCHAR(100),
+    organic_certified BOOLEAN DEFAULT FALSE,
+    verified_badge BOOLEAN DEFAULT FALSE,
+    
+    -- Extended Certifications & Specialization
     certifications JSONB,
     specialization TEXT[],
     
@@ -408,58 +482,11 @@ CREATE TABLE IF NOT EXISTS farmer_profiles (
     last_product_registered TIMESTAMP WITH TIME ZONE
 );
 
--- Compatibility: if farmer_profiles existed before without farmer_id, add it and make it UNIQUE so FKs can target it
-DO $$
-DECLARE
-    id_type TEXT;
-    has_table BOOLEAN;
-    has_farmer_id BOOLEAN;
-    has_id BOOLEAN;
-BEGIN
-    SELECT EXISTS (
-        SELECT 1 FROM information_schema.tables WHERE table_name = 'farmer_profiles'
-    ) INTO has_table;
+-- Create indexes for farmer_profiles
+CREATE INDEX idx_farmer_profiles_farmer_id ON farmer_profiles(farmer_id);
+CREATE INDEX idx_farmer_profiles_created_at ON farmer_profiles(created_at);
 
-    IF has_table THEN
-        SELECT EXISTS (
-            SELECT 1 FROM information_schema.columns WHERE table_name = 'farmer_profiles' AND column_name = 'farmer_id'
-        ) INTO has_farmer_id;
-
-        IF NOT has_farmer_id THEN
-            EXECUTE 'ALTER TABLE farmer_profiles ADD COLUMN farmer_id UUID';
-
-            -- Try to populate from existing id column if present
-            SELECT EXISTS (
-                SELECT 1 FROM information_schema.columns WHERE table_name = 'farmer_profiles' AND column_name = 'id'
-            ) INTO has_id;
-
-            IF has_id THEN
-                SELECT data_type FROM information_schema.columns 
-                WHERE table_name = 'farmer_profiles' AND column_name = 'id' INTO id_type;
-
-                IF id_type = 'uuid' THEN
-                    EXECUTE 'UPDATE farmer_profiles SET farmer_id = id';
-                ELSIF id_type LIKE 'character%' OR id_type = 'text' THEN
-                    BEGIN
-                        EXECUTE 'UPDATE farmer_profiles SET farmer_id = id::uuid';
-                    EXCEPTION WHEN others THEN
-                        EXECUTE 'UPDATE farmer_profiles SET farmer_id = uuid_generate_v4()';
-                    END;
-                ELSE
-                    EXECUTE 'UPDATE farmer_profiles SET farmer_id = uuid_generate_v4()';
-                END IF;
-            ELSE
-                -- No id column, generate UUIDs
-                EXECUTE 'UPDATE farmer_profiles SET farmer_id = uuid_generate_v4()';
-            END IF;
-
-            -- Ensure uniqueness so FKs can reference
-            EXECUTE 'ALTER TABLE farmer_profiles ADD CONSTRAINT farmer_profiles_farmer_id_unique UNIQUE (farmer_id)';
-        END IF;
-    END IF;
-END $$;
-
-CREATE TABLE IF NOT EXISTS farmer_reviews (
+CREATE TABLE farmer_reviews (
     id BIGSERIAL PRIMARY KEY,
     farmer_id UUID NOT NULL,
     product_batch_id VARCHAR(255),
@@ -476,6 +503,27 @@ CREATE INDEX IF NOT EXISTS idx_farmer_reviews_farmer_id ON farmer_reviews(farmer
 CREATE INDEX IF NOT EXISTS idx_farmer_reviews_rating ON farmer_reviews(rating);
 CREATE INDEX IF NOT EXISTS idx_farmer_reviews_created_at ON farmer_reviews(created_at);
 
+-- Enable RLS on auth tables
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_activity_log ENABLE ROW LEVEL SECURITY;
+
+-- RLS Policies for users
+CREATE POLICY "Public read users" ON users FOR SELECT USING (true);
+CREATE POLICY "Authenticated manage users" ON users FOR ALL USING (auth.role() = 'authenticated');
+CREATE POLICY "Service role full users" ON users FOR ALL USING (auth.role() = 'service_role');
+
+-- RLS Policies for sessions
+CREATE POLICY "Public read sessions" ON user_sessions FOR SELECT USING (true);
+CREATE POLICY "Authenticated manage sessions" ON user_sessions FOR ALL USING (auth.role() = 'authenticated');
+CREATE POLICY "Service role full sessions" ON user_sessions FOR ALL USING (auth.role() = 'service_role');
+
+-- RLS Policies for activity log
+CREATE POLICY "Public read activity" ON user_activity_log FOR SELECT USING (true);
+CREATE POLICY "Authenticated manage activity" ON user_activity_log FOR ALL USING (auth.role() = 'authenticated');
+CREATE POLICY "Service role full activity" ON user_activity_log FOR ALL USING (auth.role() = 'service_role');
+
+-- Enable RLS on farmer tables
 ALTER TABLE farmer_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE farmer_reviews ENABLE ROW LEVEL SECURITY;
 
@@ -519,7 +567,7 @@ FOR EACH ROW EXECUTE FUNCTION update_farmer_rating();
 -- FARMER YIELDS TABLE
 -- Tracks yearly yields per crop/land parcel with processing & storage details
 -- ========================================
-CREATE TABLE IF NOT EXISTS farmer_yields (
+CREATE TABLE farmer_yields (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     farmer_id UUID NOT NULL,
     crop_name VARCHAR(255) NOT NULL, -- e.g. "Black Pepper", "Jackfruit", "Hill Honey"
@@ -583,7 +631,7 @@ COMMENT ON COLUMN farmer_yields.notes IS 'Additional farmer notes about this yie
 -- FARMER HISTORY TABLE
 -- Stores extended biography, land, previous yields, inputs, weather logs, timeline
 -- ========================================
-CREATE TABLE IF NOT EXISTS farmer_history (
+CREATE TABLE farmer_history (
     farmer_id UUID PRIMARY KEY,
     biography TEXT,
     region TEXT,
@@ -610,7 +658,7 @@ COMMENT ON TABLE farmer_history IS 'Extended farmer biography and farming histor
 -- FARMER BLOG POSTS TABLE
 -- Persistent farmer-authored stories with optional media and public visibility
 -- ========================================
-CREATE TABLE IF NOT EXISTS farmer_blog_posts (
+CREATE TABLE farmer_blog_posts (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     farmer_id UUID NOT NULL,
     -- Core story fields

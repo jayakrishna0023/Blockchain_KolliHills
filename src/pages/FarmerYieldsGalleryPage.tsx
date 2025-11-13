@@ -50,7 +50,7 @@ export default function FarmerYieldsGalleryPage() {
       quality_grade: 'Premium',
       moisture_content: 12,
       notes: 'Exceptional harvest this year. The monsoon rains were perfect, and we used only organic manure.',
-      imageUrl: 'https://images.unsplash.com/photo-1599909533925-b1d0e4e00c69?w=800&h=600&fit=crop',
+      imageUrl: 'https://i.pinimg.com/736x/21/1d/81/211d81f881b8cbada123dfb1856b9c45.jpg',
       rating: 4.9,
       years_experience: 25
     },
@@ -69,7 +69,7 @@ export default function FarmerYieldsGalleryPage() {
       quality_grade: 'Premium',
       moisture_content: 18,
       notes: 'Pure wild honey from indigenous bees. Rich in enzymes and pollen.',
-      imageUrl: 'https://images.unsplash.com/photo-1587049352846-4a222e784422?w=800&h=600&fit=crop',
+      imageUrl: 'https://i.pinimg.com/736x/e0/56/e4/e056e49a5977d56b648149a0d7f80882.jpg',
       rating: 5.0,
       years_experience: 18
     },
@@ -88,7 +88,7 @@ export default function FarmerYieldsGalleryPage() {
       quality_grade: 'Grade A',
       moisture_content: 10,
       notes: 'High curcumin variety (8%). Traditional stone grinding preserves all natural oils.',
-      imageUrl: 'https://images.unsplash.com/photo-1615485500704-8e990f9900f7?w=800&h=600&fit=crop',
+      imageUrl: 'https://i.pinimg.com/1200x/80/16/1e/80161eabb977916628dbf206c0942594.jpg',
       rating: 4.8,
       years_experience: 30
     },
@@ -107,7 +107,7 @@ export default function FarmerYieldsGalleryPage() {
       quality_grade: 'Grade A',
       moisture_content: 11,
       notes: 'Ancient grain cultivated using traditional methods passed down through generations.',
-      imageUrl: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=800&h=600&fit=crop',
+      imageUrl: 'https://i.pinimg.com/736x/80/71/02/807102da9615d56de02ab98285fec564.jpg',
       rating: 4.7,
       years_experience: 22
     },
@@ -145,7 +145,7 @@ export default function FarmerYieldsGalleryPage() {
       quality_grade: 'Grade B',
       moisture_content: 15,
       notes: 'Tree-ripened organic jackfruit. Sweet and aromatic.',
-      imageUrl: 'https://images.unsplash.com/photo-1523667864248-fc55f5bad7e2?w=800&h=600&fit=crop',
+      imageUrl: 'https://i.pinimg.com/1200x/63/10/54/6310546ba5dd54444ff012b42c2f92e9.jpg',
       rating: 4.6,
       years_experience: 12
     },
@@ -164,7 +164,7 @@ export default function FarmerYieldsGalleryPage() {
       quality_grade: 'Premium',
       moisture_content: 10,
       notes: 'Premium grade cardamom with intense aroma. Traditional smoke-drying method.',
-      imageUrl: 'https://images.unsplash.com/photo-1596040033229-a0b3b2f7d55c?w=800&h=600&fit=crop',
+      imageUrl: 'https://i.pinimg.com/736x/34/0e/07/340e07904449a6dada551e3c123d67dc.jpg',
       rating: 4.8,
       years_experience: 20
     },
@@ -183,7 +183,7 @@ export default function FarmerYieldsGalleryPage() {
       quality_grade: 'Grade A',
       moisture_content: 14,
       notes: 'Rich in antioxidants. Harvested from 50-year-old trees.',
-      imageUrl: 'https://images.unsplash.com/photo-1615485291412-5f3d0c35c993?w=800&h=600&fit=crop',
+      imageUrl: 'https://i.pinimg.com/736x/92/95/b2/9295b207645eb3044ce97718de796216.jpg',
       rating: 4.6,
       years_experience: 16
     },

@@ -85,8 +85,8 @@ export interface ProductFormData {
   processingFacility: string
   processingDate: string
   expiryDate: string
-  weight: number
-  price: number
+  weight: number | string
+  price: number | string
   qualityGrade: string
   organicCert: string
   // New authenticity land detail fields
@@ -301,8 +301,8 @@ export const productAPI = {
       processing_facility: formData.processingFacility,
       processing_date: formData.processingDate,
       expiry_date: formData.expiryDate,
-      weight: formData.weight,
-      price: formData.price,
+      weight: typeof formData.weight === 'string' ? (formData.weight === '' ? 0 : parseFloat(formData.weight)) : formData.weight,
+      price: typeof formData.price === 'string' ? (formData.price === '' ? 0 : parseFloat(formData.price)) : formData.price,
       quality_grade: formData.qualityGrade,
       organic_cert: formData.organicCert,
       farm_latitude: formData.farmLatitude ? parseFloat(formData.farmLatitude) : undefined,
@@ -559,14 +559,8 @@ export const farmerDataAPI = {
         const response = await api.get(`/api/farmers/${farmerId}/blog/${recordId}`)
         return response.data
       } catch (e2) {
-        try {
-          localStorage.setItem('fd_offline', '1')
-        } catch {}
-        const raw = localStorage.getItem(`farmer_data:${farmerId}`)
-        const list: FarmerData[] = raw ? JSON.parse(raw) : []
-        const found = list.find(r => r.id === recordId)
-        if (!found) throw new Error('Record not found')
-        return found
+        console.error('Failed to load record from backend:', e2);
+        throw new Error('Record not found in database');
       }
     }
   },
@@ -580,25 +574,8 @@ export const farmerDataAPI = {
         const response = await api.post(`/api/farmers/${farmerId}/blog`, withOwner)
         return response.data
       } catch (e2) {
-        // Local fallback
-        try { localStorage.setItem('fd_offline', '1') } catch {}
-        const key = `farmer_data:${farmerId}`
-        const raw = localStorage.getItem(key)
-        const list: FarmerData[] = raw ? JSON.parse(raw) : []
-        const now = new Date().toISOString()
-        const id = (Date.now().toString(36) + Math.random().toString(36).slice(2))
-        const record: FarmerData = {
-          id,
-          title: withOwner.title || '',
-          content: withOwner.content || '',
-          ...withOwner,
-          farmer_id: farmerId,
-          created_at: now,
-          updated_at: now,
-        } as any
-        list.unshift(record)
-        localStorage.setItem(key, JSON.stringify(list))
-        return record
+        console.error('Failed to create record in backend:', e2);
+        throw new Error('Failed to create record');
       }
     }
   },
@@ -611,16 +588,8 @@ export const farmerDataAPI = {
         const response = await api.put(`/api/farmers/${farmerId}/blog/${recordId}`, updates)
         return response.data
       } catch (e2) {
-        try { localStorage.setItem('fd_offline', '1') } catch {}
-        const key = `farmer_data:${farmerId}`
-        const raw = localStorage.getItem(key)
-        const list: FarmerData[] = raw ? JSON.parse(raw) : []
-        const idx = list.findIndex(r => r.id === recordId)
-        if (idx === -1) throw new Error('Record not found')
-        const now = new Date().toISOString()
-        list[idx] = { ...list[idx], ...updates, updated_at: now } as any
-        localStorage.setItem(key, JSON.stringify(list))
-        return list[idx]
+        console.error('Failed to update record in backend:', e2);
+        throw new Error('Failed to update record');
       }
     }
   },
@@ -631,12 +600,8 @@ export const farmerDataAPI = {
       try {
         await api.delete(`/api/farmers/${farmerId}/blog/${recordId}`)
       } catch (e2) {
-        try { localStorage.setItem('fd_offline', '1') } catch {}
-        const key = `farmer_data:${farmerId}`
-        const raw = localStorage.getItem(key)
-        const list: FarmerData[] = raw ? JSON.parse(raw) : []
-        const filtered = list.filter(r => r.id !== recordId)
-        localStorage.setItem(key, JSON.stringify(filtered))
+        console.error('Failed to delete record from backend:', e2);
+        throw new Error('Failed to delete record');
       }
     }
   },
@@ -649,19 +614,8 @@ export const farmerDataAPI = {
         const response = await api.get('/api/blog/public', { params: { limit } })
         return response.data
       } catch (e2) {
-        // Aggregate from localStorage
-        try { localStorage.setItem('fd_offline', '1') } catch {}
-        const out: FarmerData[] = []
-        try {
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i)!
-            if (k && k.startsWith('farmer_data:')) {
-              const list: FarmerData[] = JSON.parse(localStorage.getItem(k) || '[]')
-              out.push(...list.filter(x => x.is_public))
-            }
-          }
-        } catch {}
-        return out.slice(0, limit)
+        console.error('Failed to load public records from backend:', e2);
+        return [];
       }
     }
   },

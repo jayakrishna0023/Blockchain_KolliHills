@@ -1,27 +1,44 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
-import { useEffect } from 'react'
+import { useEffect, lazy, Suspense } from 'react'
+import { authService } from './services/auth'
+import ProtectedRoute from './components/ProtectedRoute'
+import RouteProgress from './components/RouteProgress'
+
+// PRODUCTION OPTIMIZED: Code splitting for faster initial load
+// Public pages - Load immediately
 import LandingPage from './pages/LandingPage'
-import RoleDashboard from './pages/RoleDashboard'
-import DataEntryPage from './pages/DataEntryPage'
-import AdminPanelPage from './pages/AdminPanelPage'
-import ProductVerifyPage from './pages/ProductVerifyPage'
-import VeChainBlockVerifyPage from './pages/VeChainBlockVerifyPage'
 import LoginPage from './pages/LoginPage'
 import SignupPage from './pages/SignupPage'
-import AccessDeniedPage from './pages/AccessDeniedPage'
-import ProtectedRoute from './components/ProtectedRoute'
-import { authService } from './services/auth'
-import AdminProductsPage from './pages/AdminProductsPage'
-import AdminProductDetailPage from './pages/AdminProductDetailPage'
-import FarmerProfilePage from './pages/FarmerProfilePage'
-import FarmerYieldsPage from './pages/FarmerYieldsPage'
-import FarmerYieldsGalleryPage from './pages/FarmerYieldsGalleryPage'
-import FarmerBlogPage from './pages/FarmerBlogPage'
-import FarmerStoriesPage from './pages/FarmerStoriesPage'
-import FarmerBlogEditorPage from './pages/FarmerBlogEditorPage'
-import FarmerDataPage from './pages/FarmerDataPage'
-import FarmerDataEditorPage from './pages/FarmerDataEditorPage'
+import ProductVerifyPage from './pages/ProductVerifyPage'
+import AboutPage from './pages/AboutPage'
+
+// Protected pages - Lazy load (only load when needed)
+const RoleDashboard = lazy(() => import('./pages/RoleDashboard'))
+const DataEntryPage = lazy(() => import('./pages/DataEntryPage'))
+const AdminPanelPage = lazy(() => import('./pages/AdminPanelPage'))
+const AdminProductsPage = lazy(() => import('./pages/AdminProductsPage'))
+const AdminProductDetailPage = lazy(() => import('./pages/AdminProductDetailPage'))
+const VeChainBlockVerifyPage = lazy(() => import('./pages/VeChainBlockVerifyPage'))
+const AccessDeniedPage = lazy(() => import('./pages/AccessDeniedPage'))
+const FarmerProfilePage = lazy(() => import('./pages/FarmerProfilePage'))
+const FarmerYieldsPage = lazy(() => import('./pages/FarmerYieldsPage'))
+const FarmerYieldsGalleryPage = lazy(() => import('./pages/FarmerYieldsGalleryPage'))
+const FarmerBlogPage = lazy(() => import('./pages/FarmerBlogPage'))
+const FarmerStoriesPage = lazy(() => import('./pages/FarmerStoriesPage'))
+const FarmerBlogEditorPage = lazy(() => import('./pages/FarmerBlogEditorPage'))
+const FarmerDataPage = lazy(() => import('./pages/FarmerDataPage'))
+const FarmerDataEditorPage = lazy(() => import('./pages/FarmerDataEditorPage'))
+
+// Loading component for suspense
+const PageLoader = () => (
+  <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50">
+    <div className="text-center">
+      <div className="w-16 h-16 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+      <p className="text-slate-600 font-semibold text-lg">Loading...</p>
+    </div>
+  </div>
+)
 
 function App() {
   console.log('🚀 KOLLIHILLS Blockchain App initializing...')
@@ -41,6 +58,8 @@ function App() {
   return (
     <Router>
       <div className="min-h-screen bg-white text-gray-900">
+        <RouteProgress />
+        <Suspense fallback={<PageLoader />}>
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<LandingPage />} />
@@ -49,6 +68,7 @@ function App() {
           <Route path="/verify" element={<ProductVerifyPage />} />
           <Route path="/product-verify" element={<ProductVerifyPage />} />
           <Route path="/vechain/block/:blockId" element={<VeChainBlockVerifyPage />} />
+          <Route path="/about" element={<AboutPage />} />
           <Route path="/farmers/:farmerId" element={<FarmerProfilePage />} />
           <Route path="/farmers/:farmerId/yields" element={<FarmerYieldsPage />} />
           <Route path="/farmer-blog" element={<FarmerBlogPage />} />
@@ -125,7 +145,7 @@ function App() {
           <Route 
             path="/admin/products" 
             element={
-              <ProtectedRoute requiredRoles={["admin"]}>
+              <ProtectedRoute requiredRoles={["farmer","admin"]}>
                 <AdminProductsPage />
               </ProtectedRoute>
             } 
@@ -142,6 +162,7 @@ function App() {
           {/* Catch all - redirect to landing */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
         
         {/* 🌟 Modern Toast Notifications */}
         <Toaster 

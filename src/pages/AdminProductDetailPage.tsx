@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import SiteHeader from '../components/SiteHeader';
 import { Shield, Package, ArrowLeft } from 'lucide-react';
+import { productAPI } from '../services/api';
 
 interface Product {
   id: number;
@@ -31,11 +32,9 @@ export default function AdminProductDetailPage() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch('http://localhost:8005/api/products');
-        if (!res.ok) throw new Error('Failed to load');
-        const items: Product[] = await res.json();
-        const found = items.find((p) => p.batch_id === batchId);
-        setProduct(found || null);
+        // Use new JavaScript API instead of Python server
+        const found = await productAPI.getByBatchId(batchId || '');
+        setProduct(found as Product | null);
       } catch (e) {
         console.error(e);
       } finally {

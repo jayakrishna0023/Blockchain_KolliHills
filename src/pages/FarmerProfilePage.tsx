@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import SiteHeader from '../components/SiteHeader';
 import FarmMap from '../components/FarmMap';
-import { farmerAPI, productAPI } from '../services/api-simple';
+import { farmerAPI, productAPI } from '../services/api';
 import ReviewForm from '../components/ReviewForm';
 import { User, authService } from '../services/auth';
 import { Leaf, MapPin, Package, Star, Shield, User as UserIcon } from 'lucide-react';

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { ArrowLeft, Save, Wand2, Sprout, Leaf, MapPin, Package, Droplets } from 'lucide-react';
 import SiteHeader from '../components/SiteHeader';
-import { farmerDataAPI, FarmerData } from '../services/api-simple';
+import { farmerDataAPI, FarmerData } from '../services/api';
 import { authService } from '../services/auth';
 
 const defaultForm: Partial<FarmerData> = {

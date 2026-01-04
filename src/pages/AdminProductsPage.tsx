@@ -4,7 +4,7 @@ import SiteHeader from '../components/SiteHeader';
 import { authService, User as AuthUser } from '../services/auth';
 import { Package, Shield, CheckCircle, Activity, ArrowUpDown, ChevronUp, ChevronDown, ArrowLeft } from 'lucide-react';
 import { apiCache } from '../services/apiCache';
-import { productAPI } from '../services/api-simple';
+import { productAPI } from '../services/api';
 import toast from 'react-hot-toast';
 
 interface Product {

@@ -11,7 +11,7 @@ import {
   CheckCircle
 } from 'lucide-react';
 import SiteHeader from '../components/SiteHeader';
-import { blogAPI, BlogPost } from '../services/api-simple';
+import { blogAPI, BlogPost } from '../services/api';
 
 interface FarmerProfile {
   farmer_id: string;

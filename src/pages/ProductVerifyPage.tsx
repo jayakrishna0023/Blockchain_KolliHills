@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import FarmMap from '../components/FarmMap';
+import { productAPI, farmerAPI } from '../services/api';
 import { 
   Search, 
   Shield, 
@@ -94,24 +95,15 @@ export default function ProductVerifyPage() {
     setProductInfo(null);
 
     try {
-      // Call real backend API for verification
-      const response = await fetch(`http://localhost:8005/verify/${searchId}`);
-      
-      if (!response.ok) {
-        if (response.status === 404) {
-          throw new Error('Product not found');
-        }
-        throw new Error('Verification failed');
-      }
-
-      const verificationResult = await response.json();
+      // Use the new JavaScript API for verification (no Python server needed)
+      const verificationResult = await productAPI.verify(searchId);
       
       if (verificationResult.verification_status === 'verified' && verificationResult.product) {
         const product = verificationResult.product;
         const blockchain = verificationResult.blockchain || {};
         const qrCode = verificationResult.qr_code || {};
         
-        // Try to get additional product details from products API
+        // Get full product details from database
         let additionalDetails: {
           weight?: number;
           price?: number;
@@ -121,20 +113,16 @@ export default function ProductVerifyPage() {
           harvestingMethod?: string;
         } = {};
         try {
-          const productsResponse = await fetch(`http://localhost:8005/api/products`);
-          if (productsResponse.ok) {
-            const allProducts = await productsResponse.json();
-            const fullProduct = allProducts.find((p: any) => p.batch_id === searchId);
-            if (fullProduct) {
-              additionalDetails = {
-                weight: fullProduct.weight,
-                price: fullProduct.price,
-                processingFacility: fullProduct.processing_facility,
-                processingDate: fullProduct.processing_date,
-                expiryDate: fullProduct.expiry_date,
-                harvestingMethod: fullProduct.harvesting_method
-              };
-            }
+          const fullProduct = await productAPI.getByBatchId(searchId);
+          if (fullProduct) {
+            additionalDetails = {
+              weight: fullProduct.weight,
+              price: fullProduct.price,
+              processingFacility: fullProduct.processing_facility,
+              processingDate: fullProduct.processing_date,
+              expiryDate: fullProduct.expiry_date,
+              harvestingMethod: fullProduct.harvesting_method
+            };
           }
         } catch (err) {
           console.log('Could not fetch additional product details:', err);
@@ -220,15 +208,11 @@ export default function ProductVerifyPage() {
 
           const historyKey = `farmer_history:${farmerId}`;
           let existingHistory: any = null;
-          // Try backend first
+          // Try fetching from Supabase/localStorage via farmerAPI
           try {
-            const res = await fetch(`http://localhost:8005/api/farmers/${encodeURIComponent(farmerId)}/history`);
-            if (res.ok) {
-              const data = await res.json();
-              if (data?.history) {
-                existingHistory = data.history;
-                localStorage.setItem(historyKey, JSON.stringify(existingHistory));
-              }
+            existingHistory = await farmerAPI.getHistory(farmerId);
+            if (existingHistory) {
+              localStorage.setItem(historyKey, JSON.stringify(existingHistory));
             }
           } catch {}
 
@@ -271,13 +255,9 @@ export default function ProductVerifyPage() {
               ]
             };
             localStorage.setItem(historyKey, JSON.stringify(historySeed));
-            // Persist to backend
+            // Persist to Supabase via farmerAPI
             try {
-              await fetch(`http://localhost:8005/api/farmers/${encodeURIComponent(farmerId)}/history`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(historySeed)
-              });
+              await farmerAPI.upsertHistory(farmerId, historySeed);
             } catch {}
           }
         } catch {}
@@ -306,10 +286,7 @@ export default function ProductVerifyPage() {
     }
   };
 
-  const fillSampleId = () => {
-    setBatchId('KOLLIHILLS-20251005-DE7DA64B');
-    toast.success('Sample batch ID filled!');
-  };
+
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -558,14 +535,6 @@ export default function ProductVerifyPage() {
                         <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                       </>
                     )}
-                  </button>
-                  
-                  <button
-                    type="button"
-                    onClick={fillSampleId}
-                    className="btn btn-md border border-emerald-300 hover:bg-emerald-50 text-emerald-900 w-full sm:w-auto"
-                  >
-                    Try Sample
                   </button>
                 </div>
               </form>

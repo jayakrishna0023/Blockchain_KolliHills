@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { ArrowLeft, Plus, Leaf, Calendar, MapPin, Package, Thermometer, Edit2, Trash2, Eye, Search, TrendingUp, Sprout, Shield, Download, ArrowUpDown } from 'lucide-react';
 import SiteHeader from '../components/SiteHeader';
-import { farmerDataAPI, FarmerData } from '../services/api-simple';
+import { farmerDataAPI, FarmerData } from '../services/api';
 import { authService } from '../services/auth';
 import ErrorBoundary from '../components/ErrorBoundary';
 

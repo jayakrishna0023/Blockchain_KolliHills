@@ -43,10 +43,9 @@ export default function LoginPage() {
       }
     };
 
-    // Prefetch essential data via cache (non-blocking)
+    // Prefetch essential data via cache (non-blocking) - no longer needed, using direct Supabase
     const prefetchData = () => {
-      apiCache.prefetch('user-profile', () => fetch('/api/user/profile').then(r => r.json()).catch(() => null));
-      apiCache.prefetch('farmers-list', () => fetch('/api/farmers?limit=20').then(r => r.json()).catch(() => []));
+      // These are now handled by Supabase directly, no prefetch needed
     };
 
     try {
@@ -63,8 +62,17 @@ export default function LoginPage() {
       // Wait for login to complete or timeout after 6s
       const result = (await Promise.race([loginPromise, timeout(6000)])) as AuthResponse;
 
+      // Check if user data exists and provide fallback for missing fields
+      if (!result || !result.user) {
+        console.error('Login result:', result);
+        throw new Error('Invalid login response - missing user data');
+      }
+
+      // Ensure full_name exists, use email fallback if needed
+      const userName = result.user.full_name || result.user.email?.split('@')[0] || 'User';
+
       // Update toast to success (if still present)
-      toast.success(`Welcome back, ${result.user.full_name}! 🎉`, { id: toastId });
+      toast.success(`Welcome back, ${userName}! 🎉`, { id: toastId });
 
       // Navigate IMMEDIATELY without any delay
       const targetRoute = redirectTo 

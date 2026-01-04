@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import SiteHeader from '../components/SiteHeader'
-import { farmerAPI } from '../services/api-simple'
+import { farmerAPI } from '../services/api'
 import toast from 'react-hot-toast'
 import { Leaf, Calendar, MapPin, Package, Thermometer, Edit2, Trash2, Save, X } from 'lucide-react'
 

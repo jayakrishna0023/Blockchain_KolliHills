@@ -7,7 +7,7 @@ import {
   Leaf, SortAsc, SortDesc, Grid3x3, List
 } from 'lucide-react';
 import SiteHeader from '../components/SiteHeader';
-import { farmerDataAPI, FarmerData } from '../services/api-simple';
+import { farmerDataAPI, FarmerData } from '../services/api';
 import { authService } from '../services/auth';
 import { apiCache } from '../services/apiCache';
 

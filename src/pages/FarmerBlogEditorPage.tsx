@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import { Wand2, Upload, Image as ImageIcon, ChevronDown, ArrowLeft } from 'lucide-react';
 import SiteHeader from '../components/SiteHeader';
-import { blogAPI, BlogPost } from '../services/api-simple';
+import { blogAPI, BlogPost } from '../services/api';
 import { authService } from '../services/auth';
 
 const FarmerBlogEditorPage: React.FC = () => {
